@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Sign in · {{ brand }}{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+{% block content %}
+<div class="auth-shell">
+  <section class="auth-aside">
+    <div class="auth-mesh" aria-hidden="true"></div>
+    <a class="brand" href="{{ url_for('pages.landing') }}">
+      <span class="brand-mark">{{ brand[0]|upper }}</span>
+      <span class="brand-copy"><strong>{{ brand }}</strong><small>AI Talent Platform</small></span>
+    </a>
+    <div class="auth-aside-copy">
+      <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Staff workspace</span>
+      <h1>Evidence in. <span class="gradient-text">Better hires out.</span></h1>
+      <p>Sign in to build mandates, screen CVs and run interviews from one calm operations console.</p>
+      <ul class="auth-points">
+        <li><span aria-hidden="true">✦</span> Rigid, sanitized job descriptions with optional live research</li>
+        <li><span aria-hidden="true">◎</span> Ranked CV screening with OCR and diagnostic logs</li>
+        <li><span aria-hidden="true">◇</span> Interview scripts, skill gaps and recruiter notes</li>
+      </ul>
+    </div>
+    <p class="auth-aside-foot">Access is limited to staff authorized by a master account.</p>
+  </section>
+
+  <section class="auth-main">
+    <div class="auth-card glass">
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" data-auth-tab="signin">Sign in</button>
+        <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-tab="signup">Create account</button>
+      </div>
+
+      <div class="auth-heading">
+        <h2 data-auth-title>Welcome back</h2>
+        <p class="muted" data-auth-subtitle>Use the email and password from your Supabase Auth account.</p>
+      </div>
+
+      <form id="auth-form" class="form-stack" data-auth-form novalidate>
+        <input type="hidden" name="next" value="{{ next or '' }}">
+        <div class="field" data-signup-only hidden>
+          <label for="auth-full-name">Full name</label>
+          <input class="input" id="auth-full-name" name="full_name" type="text" autocomplete="name" maxlength="120" placeholder="Your name">
+        </div>
+        <div class="field">
+          <label for="auth-email">Work email</label>
+          <input class="input" id="auth-email" name="email" type="email" autocomplete="email" required maxlength="320" placeholder="you@company.com">
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="200" placeholder="At least 8 characters">
+        </div>
+
+        <div class="form-error" data-auth-error role="alert" hidden></div>
+        <div class="form-success" data-auth-success role="status" hidden></div>
+
+        <button class="btn btn-primary btn-lg btn-block" type="submit" data-auth-submit>
+          <span class="btn-spinner" aria-hidden="true" hidden></span>
+          <span data-auth-submit-label>Sign in to console</span>
+        </button>
+      </form>
+
+      <p class="auth-help muted small">
+        New accounts must be authorized by a master before they can open the console. Never share your password.
+      </p>
+      <a class="text-link auth-back" href="{{ url_for('pages.landing') }}">← Back to {{ brand }}</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

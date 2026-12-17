@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}AI Job Architect · {{ brand }}{% endblock %}
+{% block page_title %}AI Job Architect{% endblock %}
+{% block content %}
+<div class="page-heading reveal">
+  <div>
+    <span class="eyebrow">AI Job Architect</span>
+    <h1>Build a mandate people want to read.</h1>
+    <p class="muted">Add the essentials. {{ brand }} writes the job description, outreach email and LinkedIn post in one pass.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="btn btn-ghost" href="{{ url_for('pages.dashboard') }}">← Dashboard</a>
+  </div>
+</div>
+
+<div class="create-grid">
+  <form id="create-form" class="panel glass reveal" data-create-form novalidate>
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">Smart mandate form</span>
+        <h2>Role details</h2>
+      </div>
+      <span class="badge badge-soft">Required fields marked *</span>
+    </div>
+
+    <div class="form-grid two">
+      <div class="field">
+        <label for="role_title">Role title *</label>
+        <input class="input" id="role_title" name="role_title" type="text" required maxlength="180" placeholder="Senior Backend Engineer">
+        <span class="field-error" data-error-for="role_title"></span>
+      </div>
+      <div class="field">
+        <label for="company_name">Company name *</label>
+        <input class="input" id="company_name" name="company_name" type="text" required maxlength="180" placeholder="Northstar Analytics">
+        <span class="field-error" data-error-for="company_name"></span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="company_summary">Company summary <span class="label-optional">optional</span></label>
+      <textarea class="input" id="company_summary" name="company_summary" rows="4" maxlength="4000" placeholder="What the company does, stage, culture, benefits. Leave blank to let live research fill it when configured."></textarea>
+      <span class="field-hint">
+        {% if research_configured %}
+          Leave this blank and {{ brand }} will research the company with Perplexity Sonar Online and attach citations.
+        {% else %}
+          Leave this blank to see a subtle notice. Live research turns on when PERPLEXITY_API_KEY is configured.
+        {% endif %}
+      </span>
+    </div>
+
+    <div class="form-grid two">
+      <div class="field">
+        <label for="salary_range">Salary range</label>
+        <input class="input" id="salary_range" name="salary_range" type="text" maxlength="180" placeholder="₹28–38 LPA / $140k–170k">
+      </div>
+      <div class="field">
+        <label for="location">Location</label>
+        <input class="input" id="location" name="location" type="text" maxlength="180" placeholder="Bengaluru · Hybrid">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="tech_stack_field">Tech stack</label>
+      <div class="tag-input" data-tag-input>
+        <div class="tag-list" data-tag-list></div>
+        <input class="tag-field" id="tech_stack_field" type="text" maxlength="60" placeholder="Type a skill and press Enter or comma (e.g. Python, PostgreSQL)" aria-describedby="stack_hint">
+      </div>
+      <span class="field-hint" id="stack_hint">Press Enter or comma to add a skill. Backspace removes the last tag.</span>
+    </div>
+
+    <div class="form-grid two">
+      <div class="field">
+        <label for="reporting_line">Reporting line</label>
+        <input class="input" id="reporting_line" name="reporting_line" type="text" maxlength="180" placeholder="Reports to VP of Engineering">
+      </div>
+      <div class="field">
+        <label for="seniority">Seniority</label>
+        <select class="input" id="seniority" name="seniority">
+          <option value="">Not specified</option>
+          <option>Junior</option>
+          <option>Mid-level</option>
+          <option>Senior</option>
+          <option>Staff</option>
+          <option>Principal</option>
+          <option>Engineering Manager</option>
+          <option>Director</option>
+          <option>Vice President</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="key_deliverables">Seniority &amp; key deliverables</label>
+      <textarea class="input" id="key_deliverables" name="key_deliverables" rows="5" maxlength="4000" placeholder="Own the billing platform, lead design reviews, mentor three engineers, improve p95 latency..."></textarea>
+    </div>
+
+    <div class="form-error" data-form-error role="alert" hidden></div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary btn-lg" type="submit" data-create-submit>
+        <span class="btn-spinner" aria-hidden="true" hidden></span>
+        <span data-create-submit-label>Generate mandate</span>
+      </button>
+      <p class="muted small">Generation usually takes 15–45 seconds. Keep this tab open.</p>
+    </div>
+  </form>
+
+  <aside class="create-aside">
+    <section class="panel glass reveal" style="--delay: 80ms">
+      <span class="eyebrow">Live company research</span>
+      <div class="research-status">
+        <span class="status-dot {{ 'is-on' if research_configured else 'is-off' }}" aria-hidden="true"></span>
+        <strong>{{ 'Enabled' if research_configured else 'Not configured' }}</strong>
+      </div>
+      <p class="muted small">
+        {% if research_configured %}
+          Blank company summaries are researched with Perplexity Sonar Online. Citations are saved with the mandate. If research fails, generation still continues.
+        {% else %}
+          Add <code>PERPLEXITY_API_KEY</code> to the AI platform environment to turn on live company research. Generation still works without it.
+        {% endif %}
+      </p>
+    </section>
+
+    <section class="panel glass reveal" style="--delay: 140ms">
+      <span class="eyebrow">What you get</span>
+      <h3>Three ready-to-publish assets</h3>
+      <ul class="check-list">
+        <li><span aria-hidden="true">01</span><div><strong>Sanitized HTML job description</strong><small>Role Overview, Responsibilities, Required Stack, Nice-to-Have, Compensation &amp; Reporting, Culture &amp; Benefits, How to Apply.</small></div></li>
+        <li><span aria-hidden="true">02</span><div><strong>Passive-candidate outreach email</strong><small>Personal, specific and short enough to get a reply.</small></div></li>
+        <li><span aria-hidden="true">03</span><div><strong>Engagement-ready LinkedIn post</strong><small>Hook, highlights, call to action and hashtags.</small></div></li>
+      </ul>
+    </section>
+
+    <section class="panel glass reveal" style="--delay: 200ms">
+      <span class="eyebrow">Ground rules</span>
+      <p class="muted small">The model is told not to invent company history, benefits, salary figures, contacts or URLs. Missing facts stay missing or are described as not disclosed. The HTML is sanitized against a strict allowlist before it is stored or displayed.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

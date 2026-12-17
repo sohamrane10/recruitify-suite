@@ -1,0 +1,10 @@
+Flask>=3.0,<4
+gunicorn>=22,<24
+python-dotenv>=1.0,<2
+supabase>=2.10,<3
+requests>=2.31,<3
+bleach>=6.1,<7
+pypdf>=5.0,<7
+python-docx>=1.1,<2
+Pillow>=10.4,<12
+pypdfium2>=4.30,<5

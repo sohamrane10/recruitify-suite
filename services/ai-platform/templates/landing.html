@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}{{ brand }} — AI recruitment &amp; interview operations{% endblock %}
+{% block body_class %}landing-body{% endblock %}
+{% block content %}
+<div class="landing">
+  <header class="landing-nav">
+    <a class="brand" href="{{ url_for('pages.landing') }}" aria-label="{{ brand }} home">
+      <span class="brand-mark">{{ brand[0]|upper }}</span>
+      <span class="brand-copy"><strong>{{ brand }}</strong><small>AI Talent Platform</small></span>
+    </a>
+    <nav class="landing-links" aria-label="Landing sections">
+      <a href="#platform">Platform</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#decisions">Decisions</a>
+    </nav>
+    <div class="landing-actions">
+      <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Sign in</a>
+      <a class="btn btn-primary" href="{{ url_for('auth.login') }}?mode=signup">Get started</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-mesh" aria-hidden="true"></div>
+    <div class="hero-copy reveal">
+      <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> AI recruitment operations suite</span>
+      <h1>Hire with <span class="gradient-text">sharper evidence</span>, not louder guesswork.</h1>
+      <p class="hero-lede">
+        {{ brand }} turns a hiring mandate into a ready-to-publish job description, reads every CV
+        in any format, and builds an evidence-backed interview pack in minutes. Your team keeps the decision.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.login') }}">Open the console <span aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost btn-lg" href="#platform">Explore the platform</a>
+      </div>
+      <dl class="hero-proof">
+        <div><dt>7</dt><dd>rigid, sanitized JD sections</dd></div>
+        <div><dt>5</dt><dd>formats read, including scanned PDFs</dd></div>
+        <div><dt>100%</dt><dd>weighted, explainable scoring</dd></div>
+      </dl>
+    </div>
+
+    <div class="hero-visual reveal" style="--delay: 140ms" aria-hidden="true">
+      <div class="hero-card glass">
+        <div class="hero-card-head">
+          <div>
+            <span class="mini-label">Candidate calibration</span>
+            <strong>Senior Backend Engineer</strong>
+          </div>
+          <span class="badge badge-elite">Elite</span>
+        </div>
+        <div class="hero-score-row">
+          <div class="score-orb score-elite"><strong>91.4%</strong><span>weighted match</span></div>
+          <div class="hero-score-copy">
+            <span class="pill pill-accepted">ACCEPTED</span>
+            <p>Strong Python and PostgreSQL depth. One gap: distributed tracing at scale.</p>
+          </div>
+        </div>
+        <div class="hero-bars">
+          <div><span>Technical Stack <em>40%</em></span><div class="bar"><i style="width: 94%"></i></div></div>
+          <div><span>Relevant Experience <em>25%</em></span><div class="bar"><i style="width: 90%"></i></div></div>
+          <div><span>Role Alignment <em>15%</em></span><div class="bar"><i style="width: 88%"></i></div></div>
+          <div><span>Career Continuity <em>10%</em></span><div class="bar"><i style="width: 92%"></i></div></div>
+        </div>
+        <div class="hero-card-foot">
+          <span class="mini-badge accepted">Interview pack ready</span>
+          <span class="mini-badge">6 SJT questions</span>
+          <span class="mini-badge">ATS 86</span>
+        </div>
+      </div>
+      <div class="hero-float hero-float-one glass"><span class="live-dot" aria-hidden="true"></span> Groq Vision OCR complete</div>
+      <div class="hero-float hero-float-two glass"><span aria-hidden="true">✓</span> 6 JD requirements verified</div>
+    </div>
+  </section>
+
+  <section class="section" id="platform">
+    <div class="section-head">
+      <span class="eyebrow">One platform, three products</span>
+      <h2>From mandate to interview, without the busywork.</h2>
+      <p>Each product works on its own. Together they share one database and one source of truth.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature-card glass reveal">
+        <span class="feature-icon" aria-hidden="true">✦</span>
+        <h3>AI Job Architect</h3>
+        <p>Describe the role. Get a polished, sanitized job description, passive-candidate outreach email and LinkedIn post.</p>
+        <ul>
+          <li>Live company research with citations when configured</li>
+          <li>Fixed section structure and HTML allowlist sanitizer</li>
+          <li>Copy or download as HTML, TXT or Markdown</li>
+        </ul>
+      </article>
+      <article class="feature-card glass reveal" style="--delay: 90ms">
+        <span class="feature-icon" aria-hidden="true">◎</span>
+        <h3>Calibration Screening</h3>
+        <p>Read PDF, DOCX, TXT and image CVs. Scanned PDFs switch to Groq Vision OCR automatically.</p>
+        <ul>
+          <li>Elite 90–100, Strong 75–89, Considerations 50–74, Irrelevant below 50</li>
+          <li>ATS parsing check and generic AI-fluff risk</li>
+          <li>Verified, unsaturated and negotiable skill buckets</li>
+        </ul>
+      </article>
+      <article class="feature-card glass reveal" style="--delay: 180ms">
+        <span class="feature-icon" aria-hidden="true">◇</span>
+        <h3>Interview Operations</h3>
+        <p>Walk into every interview with a targeted script, probing follow-ups and candidate-specific scenarios.</p>
+        <ul>
+          <li>Weighted scoring you can configure and audit</li>
+          <li>AI-inferred work-style indicators, clearly labeled non-clinical</li>
+          <li>Six situational judgment questions with listen-fors</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="section workflow-section" id="workflow">
+    <div class="section-head">
+      <span class="eyebrow">How it works</span>
+      <h2>Four steps. Every claim backed by evidence.</h2>
+    </div>
+    <ol class="workflow-grid">
+      <li class="workflow-step glass reveal">
+        <span class="workflow-num">01</span>
+        <h3>Create the mandate</h3>
+        <p>Add role, stack and location. Leave the company summary blank to let live research fill it.</p>
+      </li>
+      <li class="workflow-step glass reveal" style="--delay: 80ms">
+        <span class="workflow-num">02</span>
+        <h3>Drop in CVs</h3>
+        <p>Batch upload any mix of formats. Every parse writes a diagnostic extraction log.</p>
+      </li>
+      <li class="workflow-step glass reveal" style="--delay: 160ms">
+        <span class="workflow-num">03</span>
+        <h3>Review the ranking</h3>
+        <p>Filter by category. Open a candidate to see match reasoning, gaps and a ready interview plan.</p>
+      </li>
+      <li class="workflow-step glass reveal" style="--delay: 240ms">
+        <span class="workflow-num">04</span>
+        <h3>Decide together</h3>
+        <p>Pin recruiter notes, run the interview and keep the final hiring call with your team.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="section decisions-section" id="decisions">
+    <div class="cta-band glass">
+      <div>
+        <span class="eyebrow">Built for staffing and in-house teams</span>
+        <h2>Give every candidate a fair, documented read.</h2>
+        <p>Authorized staff sign in with Supabase Auth. The dashboard adds candidate and client operations on top of the same data.</p>
+      </div>
+      <div class="cta-band-actions">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.login') }}">Sign in to {{ brand }}</a>
+        <a class="btn btn-ghost btn-lg" href="{{ url_for('auth.login') }}?mode=signup">Create an account</a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="landing-footer">
+    <a class="brand" href="{{ url_for('pages.landing') }}">
+      <span class="brand-mark">{{ brand[0]|upper }}</span>
+      <span class="brand-copy"><strong>{{ brand }}</strong></span>
+    </a>
+    <p>© {{ current_year }} {{ brand }}. Evidence-led hiring operations.</p>
+  </footer>
+</div>
+{% endblock %}

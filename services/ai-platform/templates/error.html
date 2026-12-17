@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }} · {{ brand }}{% endblock %}
+{% block body_class %}error-body{% endblock %}
+{% block content %}
+<div class="error-shell">
+  <div class="error-card glass reveal">
+    <a class="brand" href="{{ url_for('pages.landing') }}">
+      <span class="brand-mark">{{ brand[0]|upper }}</span>
+      <span class="brand-copy"><strong>{{ brand }}</strong><small>AI Talent Platform</small></span>
+    </a>
+    <span class="error-code">{{ code }}</span>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ message }}</p>
+    <div class="error-actions">
+      {% if current_user %}
+      <a class="btn btn-primary" href="{{ url_for('pages.dashboard') }}">Back to console</a>
+      {% else %}
+      <a class="btn btn-primary" href="{{ url_for('pages.landing') }}">Back to home</a>
+      <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

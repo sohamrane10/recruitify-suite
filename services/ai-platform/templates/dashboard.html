@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · {{ brand }}{% endblock %}
+{% block page_title %}Operations console{% endblock %}
+{% block content %}
+<div class="page-heading reveal">
+  <div>
+    <span class="eyebrow">Command center</span>
+    <h1>Good to see you, {{ current_user.full_name or 'there' }}.</h1>
+    <p class="muted">Live pipeline health across mandates, CVs and interview decisions.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="btn btn-primary" href="{{ url_for('jobs.create_page') }}"><span aria-hidden="true">✦</span> New mandate</a>
+  </div>
+</div>
+
+{% if data_error %}
+<div class="banner banner-warn reveal" role="status">
+  <strong>Live data is unavailable.</strong> {{ data_error }}
+</div>
+{% endif %}
+
+<section class="kpi-grid" aria-label="Key metrics">
+  <article class="kpi-card glass reveal" style="--delay: 40ms">
+    <div class="kpi-top"><span class="kpi-label">Active jobs</span><span class="kpi-glyph" aria-hidden="true">✦</span></div>
+    <strong class="kpi-value">{{ kpis.active_jobs }}</strong>
+    <p class="kpi-foot">Mandates with status <em>Active</em></p>
+  </article>
+  <article class="kpi-card glass reveal" style="--delay: 100ms">
+    <div class="kpi-top"><span class="kpi-label">Total candidates screened</span><span class="kpi-glyph" aria-hidden="true">◎</span></div>
+    <strong class="kpi-value">{{ kpis.total_screened }}</strong>
+    <p class="kpi-foot">Every evaluated CV across all mandates</p>
+  </article>
+  <article class="kpi-card glass reveal" style="--delay: 160ms">
+    <div class="kpi-top"><span class="kpi-label">Average match score</span><span class="kpi-glyph" aria-hidden="true">◈</span></div>
+    <strong class="kpi-value">{{ '%.1f'|format(kpis.average_score) }}<span class="kpi-unit">%</span></strong>
+    <p class="kpi-foot">Weighted score across all screening results</p>
+  </article>
+</section>
+
+<section class="quick-grid" aria-label="Quick actions">
+  <a class="quick-card glass reveal" href="{{ url_for('jobs.create_page') }}" style="--delay: 60ms">
+    <span class="quick-icon" aria-hidden="true">✦</span>
+    <div><strong>Create a mandate</strong><span>Job description, outreach and social post</span></div>
+    <span class="quick-arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="quick-card glass reveal" href="{{ url_for('screening.screen_page') }}" style="--delay: 120ms">
+    <span class="quick-icon" aria-hidden="true">◎</span>
+    <div><strong>Screen CVs</strong><span>Batch upload and rank candidates</span></div>
+    <span class="quick-arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="quick-card glass reveal" href="#profile" style="--delay: 180ms">
+    <span class="quick-icon" aria-hidden="true">◇</span>
+    <div><strong>Profile &amp; settings</strong><span>Your account, role and access</span></div>
+    <span class="quick-arrow" aria-hidden="true">→</span>
+  </a>
+</section>
+
+<div class="dashboard-grid">
+  <section class="panel glass reveal">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">Mandates</span>
+        <h2>Recent jobs</h2>
+      </div>
+      <a class="text-link" href="{{ url_for('screening.screen_page') }}">Screen for a job →</a>
+    </div>
+    {% if recent_jobs %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Role</th><th>Location</th><th>Status</th><th>Created</th><th><span class="sr-only">Open</span></th></tr></thead>
+        <tbody>
+          {% for job in recent_jobs %}
+          <tr>
+            <td>
+              <a class="table-primary" href="{{ url_for('jobs.job_result', job_id=job.id) }}">{{ job.role_title }}</a>
+              <span class="table-sub">{{ job.company_name or 'Company not set' }}</span>
+            </td>
+            <td>{{ job.location or '—' }}</td>
+            <td><span class="badge badge-{{ job.status|lower }}">{{ job.status }}</span></td>
+            <td class="nowrap">{{ job.created_at|dt('%d %b %Y') }}</td>
+            <td class="cell-action"><a class="btn btn-ghost btn-sm" href="{{ url_for('jobs.job_result', job_id=job.id) }}">Open</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state compact">
+      <span class="empty-glyph" aria-hidden="true">✦</span>
+      <h3>No mandates yet</h3>
+      <p>Create your first mandate to generate a job description, outreach email and LinkedIn post.</p>
+      <a class="btn btn-primary" href="{{ url_for('jobs.create_page') }}">Create mandate</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel glass reveal" style="--delay: 80ms">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">Calibration</span>
+        <h2>Recent screenings</h2>
+      </div>
+      <a class="text-link" href="{{ url_for('screening.batch_results') }}">View leaderboard →</a>
+    </div>
+    {% if recent_screenings %}
+    <div class="screening-list">
+      {% for item in recent_screenings %}
+      <a class="screening-item" href="{{ url_for('screening.result_detail', result_id=item.id) }}">
+        <span class="score-chip score-chip-{{ item.category|lower }}">{{ '%.0f'|format(item.overall_score or 0) }}%</span>
+        <span class="screening-copy">
+          <strong>{{ item.candidate_name or 'Unknown candidate' }}</strong>
+          <small>{{ item.job_title }}{% if item.company_name %} · {{ item.company_name }}{% endif %}</small>
+        </span>
+        <span class="screening-tail">
+          <span class="badge badge-{{ item.category|lower }}">{{ item.category }}</span>
+          <small class="muted">{{ item.created_at|dt('%d %b') }}</small>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state compact">
+      <span class="empty-glyph" aria-hidden="true">◎</span>
+      <h3>No screenings yet</h3>
+      <p>Pick a mandate, upload CVs and get a ranked, explainable shortlist.</p>
+      <a class="btn btn-primary" href="{{ url_for('screening.screen_page') }}">Screen CVs</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel glass profile-panel reveal" id="profile">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">Account</span>
+      <h2>Profile &amp; access</h2>
+    </div>
+    <span class="badge badge-role role-{{ current_role }}">{{ current_role|capitalize }}</span>
+  </div>
+  <div class="profile-grid">
+    <div><span class="mini-label">Full name</span><strong>{{ current_user.full_name or 'Not set' }}</strong></div>
+    <div><span class="mini-label">Email</span><strong>{{ current_user.email }}</strong></div>
+    <div><span class="mini-label">Role</span><strong>{{ current_role|capitalize }} staff</strong></div>
+    <div><span class="mini-label">Sign-in method</span><strong>Supabase Auth</strong></div>
+  </div>
+  <p class="muted small profile-note">
+    Your role comes from the Recruitify authorization tables and is checked on every request. To change your name, password or role, contact a master or update your Supabase Auth account.
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ job.role_title }} · {{ brand }}{% endblock %}
+{% block page_title %}Mandate output{% endblock %}
+{% block content %}
+{% set sources = job.enrichment_sources or {} %}
+<div class="page-heading reveal">
+  <div>
+    <a class="crumb" href="{{ url_for('pages.dashboard') }}">← Dashboard</a>
+    <span class="eyebrow">AI Job Architect output</span>
+    <h1>{{ job.role_title }}</h1>
+    <p class="muted">{{ job.company_name }}{% if job.location %} · {{ job.location }}{% endif %}{% if job.salary_range %} · {{ job.salary_range }}{% endif %}</p>
+  </div>
+  <div class="heading-actions">
+    <a class="btn btn-ghost" href="{{ url_for('screening.screen_page') }}?job_id={{ job.id }}">◎ Screen CVs for this role</a>
+    <a class="btn btn-primary" href="{{ url_for('jobs.create_page') }}">✦ New mandate</a>
+  </div>
+</div>
+
+<div class="result-meta reveal">
+  <span class="badge badge-{{ job.status|lower }}">{{ job.status }}</span>
+  <span class="badge badge-soft">{{ job.tech_stack|length }} stack items</span>
+  {% if job.enrichment_used %}<span class="badge badge-elite">Live research used</span>{% endif %}
+  <span class="muted small">Created {{ job.created_at|dt }}</span>
+</div>
+
+{% if enrichment_notice %}
+<div class="banner {{ 'banner-info' if sources.get('status') == 'used' else 'banner-warn' }} reveal" role="status">
+  <strong>{{ 'Company summary added.' if sources.get('status') == 'used' else 'Research note.' }}</strong> {{ enrichment_notice }}
+</div>
+{% endif %}
+
+<div class="result-grid">
+  <section class="panel glass reveal">
+    <div class="output-tabs" role="tablist" aria-label="Generated assets">
+      <button class="output-tab is-active" type="button" role="tab" aria-selected="true" data-result-tab="jd">Job description</button>
+      <button class="output-tab" type="button" role="tab" aria-selected="false" data-result-tab="email">Outreach email</button>
+      <button class="output-tab" type="button" role="tab" aria-selected="false" data-result-tab="linkedin">LinkedIn post</button>
+    </div>
+
+    <div class="output-panel" data-result-panel="jd">
+      <div class="output-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="jd">Copy text</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="html" data-target="jd">Download .html</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="txt" data-target="jd">Download .txt</button>
+      </div>
+      <article class="jd-preview" data-jd-preview>
+        {{ job.jd_html|safe }}
+      </article>
+    </div>
+
+    <div class="output-panel" data-result-panel="email" hidden>
+      <div class="output-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="email">Copy email</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="txt" data-target="email">Download .txt</button>
+      </div>
+      <pre class="copy-text">{{ job.outreach_email }}</pre>
+    </div>
+
+    <div class="output-panel" data-result-panel="linkedin" hidden>
+      <div class="output-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="linkedin">Copy post</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="md" data-target="linkedin">Download .md</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="txt" data-target="linkedin">Download .txt</button>
+      </div>
+      <pre class="copy-text">{{ job.linkedin_post }}</pre>
+    </div>
+  </section>
+
+  <aside class="result-aside">
+    <section class="panel glass reveal" style="--delay: 80ms">
+      <span class="eyebrow">Mandate snapshot</span>
+      <dl class="detail-list">
+        <div><dt>Company</dt><dd>{{ job.company_name or '—' }}</dd></div>
+        <div><dt>Location</dt><dd>{{ job.location or '—' }}</dd></div>
+        <div><dt>Salary range</dt><dd>{{ job.salary_range or 'Not disclosed' }}</dd></div>
+        <div><dt>Reporting line</dt><dd>{{ job.reporting_line or 'Not disclosed' }}</dd></div>
+        <div><dt>Tech stack</dt><dd>{% if job.tech_stack %}<span class="chip-row">{% for item in job.tech_stack %}<span class="chip">{{ item }}</span>{% endfor %}</span>{% else %}—{% endif %}</dd></div>
+      </dl>
+    </section>
+
+    {% if job.company_summary %}
+    <section class="panel glass reveal" style="--delay: 120ms">
+      <span class="eyebrow">{{ 'Researched company summary' if job.enrichment_used else 'Company summary used' }}</span>
+      <p class="summary-text">{{ job.company_summary }}</p>
+      {% if sources.get('search_results') or sources.get('citations') %}
+      <details class="sources-details">
+        <summary>Research sources ({{ (sources.get('search_results') or sources.get('citations') or [])|length }})</summary>
+        <ul class="source-list">
+          {% for source in sources.get('search_results') or [] %}
+            {% if source.url and (source.url.startswith('http://') or source.url.startswith('https://')) %}
+            <li><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title or source.url }}</a>{% if source.date %}<small>{{ source.date }}</small>{% endif %}</li>
+            {% endif %}
+          {% endfor %}
+          {% for citation in sources.get('citations') or [] %}
+            {% if citation.startswith('http://') or citation.startswith('https://') %}
+            <li><a href="{{ citation }}" target="_blank" rel="noopener noreferrer">{{ citation }}</a></li>
+            {% endif %}
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </section>
+    {% endif %}
+  </aside>
+</div>
+
+<script type="application/json" id="job-data">{{ job_payload|tojson }}</script>
+{% endblock %}

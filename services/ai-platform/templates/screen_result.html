@@ -1,0 +1,431 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'detail' %}{{ result.candidate_name or 'Candidate' }}{% else %}Screening results{% endif %} · {{ brand }}{% endblock %}
+{% block page_title %}{% if mode == 'detail' %}Candidate review{% else %}Screening results{% endif %}{% endblock %}
+
+{% macro logs_table(logs) %}
+  {% if logs %}
+  <div class="table-wrap">
+    <table class="data-table logs-table">
+      <thead>
+        <tr><th>File / JD source</th><th>Method</th><th>Chars</th><th>Duration</th><th>Warnings</th><th>Logged</th></tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>
+            <strong>{{ log.cv_filename or '—' }}</strong>
+            <span class="table-sub">{{ log.jd_source or '—' }}</span>
+            {% if log.mime_type %}<span class="table-sub">{{ log.mime_type }}</span>{% endif %}
+          </td>
+          <td>
+            <span class="badge badge-soft">{{ log.extraction_method or '—' }}</span>
+            {% if log.ocr_triggered %}<span class="badge badge-ocr">OCR</span>{% endif %}
+          </td>
+          <td>{{ log.char_count if log.char_count is not none else '—' }}</td>
+          <td class="nowrap">{{ log.duration_ms if log.duration_ms is not none else '—' }} ms</td>
+          <td>
+            {% set warnings = log.warnings or [] %}
+            {% if warnings %}
+            <ul class="warn-list">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+            {% else %}<span class="muted">None</span>{% endif %}
+          </td>
+          <td class="nowrap">{{ log.created_at|dt('%d %b, %H:%M') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted small">No extraction logs are linked to this view yet.</p>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+{% if mode == 'batch' %}
+  <div class="page-heading reveal">
+    <div>
+      <span class="eyebrow">Ranked leaderboard</span>
+      <h1>{{ results|length }} candidate{{ 's' if results|length != 1 }} read against the mandate.</h1>
+      <p class="muted">{% if selected_ids %}This screening batch is ranked by weighted match score.{% else %}Showing the latest 25 screening results, ranked by weighted match score.{% endif %}</p>
+    </div>
+    <div class="heading-actions">
+      <a class="btn btn-primary" href="{{ url_for('screening.screen_page') }}">◎ Screen more CVs</a>
+    </div>
+  </div>
+
+  {% if data_error %}<div class="banner banner-warn reveal" role="status"><strong>Heads up.</strong> {{ data_error }}</div>{% endif %}
+
+  {% if results %}
+  <section class="panel glass reveal">
+    <div class="toolbar">
+      <div class="filter-group" role="group" aria-label="Filter by category">
+        <button class="filter-pill is-active" type="button" data-leaderboard-filter="all">All</button>
+        <button class="filter-pill" type="button" data-leaderboard-filter="Elite">Elite <small>90–100%</small></button>
+        <button class="filter-pill" type="button" data-leaderboard-filter="Strong">Strong <small>75–89%</small></button>
+        <button class="filter-pill" type="button" data-leaderboard-filter="Considerations">Considerations <small>50–74%</small></button>
+        <button class="filter-pill" type="button" data-leaderboard-filter="Irrelevant">Irrelevant <small>0–49%</small></button>
+      </div>
+      <label class="sort-control" for="leaderboard-sort">Sort
+        <select id="leaderboard-sort" class="input input-sm" data-leaderboard-sort>
+          <option value="score-desc">Highest score</option>
+          <option value="score-asc">Lowest score</option>
+          <option value="recent">Newest first</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="leaderboard" data-leaderboard>
+      {% for r in results %}
+      {% set job = jobs_map.get(r.job_id|string, {}) if r.job_id else {} %}
+      <article class="leader-row" data-category="{{ r.category or 'Irrelevant' }}" data-score="{{ r.overall_score or 0 }}" data-created="{{ r.created_at or '' }}">
+        <div class="leader-rank" aria-hidden="true">#{{ loop.index }}</div>
+        <div class="leader-main">
+          <div class="leader-top">
+            <div>
+              <h3><a href="{{ url_for('screening.result_detail', result_id=r.id) }}">{{ r.candidate_name or 'Unknown candidate' }}</a></h3>
+              <p class="muted small">
+                {{ job.role_title if job else 'Custom JD' }}{% if job and job.company_name %} · {{ job.company_name }}{% endif %} · {{ r.filename or 'CV' }}
+              </p>
+            </div>
+            <div class="leader-score">
+              <strong>{{ '%.1f'|format(r.overall_score or 0) }}%</strong>
+              <span class="badge badge-{{ (r.category or 'irrelevant')|lower }}">{{ r.category }}</span>
+            </div>
+          </div>
+          <p class="leader-summary">{{ r.executive_summary }}</p>
+          <div class="leader-meta">
+            <span class="mini-badge {{ 'accepted' if r.recommendation == 'ACCEPTED' else 'rejected' }}">{{ r.recommendation }}</span>
+            <span class="muted small">Saturation {{ '%.0f'|format(r.requirement_saturation_pct or 0) }}%</span>
+            <span class="muted small">{{ r.created_at|dt('%d %b %Y, %H:%M') }}</span>
+            <a class="text-link" href="{{ url_for('screening.result_detail', result_id=r.id) }}">Open interview pack →</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="empty-state compact" data-leaderboard-empty hidden>
+      <span class="empty-glyph" aria-hidden="true">◎</span>
+      <h3>No candidates in this category</h3>
+      <p>Choose another category or set the filter back to All.</p>
+    </div>
+  </section>
+
+  <details class="panel glass logs-drawer reveal">
+    <summary>
+      <span><strong>Extraction logs</strong> <small class="muted">{{ logs|length }} record{{ 's' if logs|length != 1 }}</small></span>
+      <span class="muted small">Open to trace parsing methods, OCR and warnings</span>
+    </summary>
+    <div class="logs-drawer-body">{{ logs_table(logs) }}</div>
+  </details>
+  {% elif not data_error %}
+  <section class="panel glass empty-state reveal">
+    <span class="empty-glyph" aria-hidden="true">◎</span>
+    <h3>No screening results here</h3>
+    <p>These results may belong to another batch, or nothing has been screened yet.</p>
+    <a class="btn btn-primary" href="{{ url_for('screening.screen_page') }}">Screen CVs</a>
+  </section>
+  {% endif %}
+
+{% else %}
+  {# ------------------------------------------------------------------ #}
+  {# Candidate detail view: AI Interview Operations                       #}
+  {# ------------------------------------------------------------------ #}
+  {% set r = result %}
+  {% set sw = r.score_weights or {} %}
+  {% set weights = sw.get('weights', {}) %}
+  {% set dims = sw.get('dimension_scores', {}) %}
+  {% set contributions = sw.get('weighted_contributions', {}) %}
+  {% set threshold = sw.get('threshold', accept_threshold) %}
+  {% set cs = r.career_snapshot or {} %}
+  {% set ats = r.ats_analysis or {} %}
+  {% set aicheck = r.ai_content_check or {} %}
+  {% set buckets = r.skill_buckets or {} %}
+  {% set script = r.interview_script or {} %}
+  {% set rounds = script.get('rounds', []) %}
+  {% set psych = r.psychometrics or {} %}
+  {% set sjt = psych.get('situational_judgement_questions', []) %}
+  {% set category_slug = (r.category or 'irrelevant')|lower %}
+
+  <div class="page-heading reveal">
+    <div>
+      <a class="crumb" href="{{ url_for('screening.batch_results') }}">← Leaderboard</a>
+      <span class="eyebrow">Candidate review</span>
+      <h1>{{ r.candidate_name or 'Unknown candidate' }}</h1>
+      <p class="muted">{{ r.filename or 'CV' }}{% if job %} · {{ job.role_title }}{% if job.company_name %} at {{ job.company_name }}{% endif %}{% else %} · Custom JD{% endif %}</p>
+    </div>
+    <div class="heading-actions">
+      <a class="btn btn-primary" href="{{ url_for('screening.screen_page') }}">◎ Screen another CV</a>
+    </div>
+  </div>
+
+  <section class="panel glass detail-hero reveal">
+    <div class="score-orb score-{{ category_slug }} score-orb-lg">
+      <strong>{{ '%.1f'|format(r.overall_score or 0) }}%</strong>
+      <span>weighted match</span>
+    </div>
+    <div class="detail-hero-main">
+      <div class="detail-hero-top">
+        <span class="badge badge-{{ category_slug }}">{{ r.category }}</span>
+        <span class="mini-badge {{ 'accepted' if r.recommendation == 'ACCEPTED' else 'rejected' }}">{{ r.recommendation }}</span>
+        <span class="badge badge-soft">Threshold {{ '%g'|format(threshold) }}%</span>
+        <span class="muted small">{{ r.created_at|dt('%d %b %Y, %H:%M') }}</span>
+      </div>
+      <p class="detail-summary">{{ r.executive_summary }}</p>
+      <div class="saturation-row">
+        <div class="saturation-label"><span>Requirement saturation</span><strong>{{ '%.0f'|format(r.requirement_saturation_pct or 0) }}% saturated</strong></div>
+        <div class="bar bar-lg"><i style="width: {{ r.requirement_saturation_pct or 0 }}%"></i></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="detail-layout">
+    <div class="detail-main">
+      <section class="panel glass reveal">
+        <span class="eyebrow">Why this score</span>
+        <h2>Match reasoning</h2>
+        <p class="body-copy">{{ r.match_reasoning }}</p>
+      </section>
+
+      <section class="panel glass reveal">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Weighted decision engine</span>
+            <h2>Score breakdown</h2>
+          </div>
+          <div class="decision-total">
+            <span>Weighted total</span>
+            <strong>{{ '%.1f'|format(sw.get('weighted_total', r.overall_score or 0)) }}%</strong>
+          </div>
+        </div>
+        <div class="dimension-list">
+          {% for key, weight in weights.items() %}
+          {% set value = dims.get(key, 0) %}
+          <div class="dimension-row">
+            <div class="dimension-head">
+              <span><strong>{{ weight_labels.get(key, key) }}</strong><small>Weight {{ '%g'|format(weight) }}% · contribution {{ '%.2f'|format(contributions.get(key, 0)) }} pts</small></span>
+              <strong>{{ '%.0f'|format(value) }}<small>/100</small></strong>
+            </div>
+            <div class="bar"><i style="width: {{ value }}%"></i></div>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="muted small">A score at or above {{ '%g'|format(threshold) }}% returns ACCEPTED; below it, REJECTED. The category is derived from the same weighted total: Elite 90–100, Strong 75–89, Considerations 50–74, Irrelevant 0–49.</p>
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Career snapshot</span>
+        <h2>Continuity and currency</h2>
+        <div class="snapshot-grid">
+          <div class="subcard"><span class="mini-label">Current status</span><p>{{ cs.get('current_status') or 'Not stated' }}</p></div>
+          <div class="subcard"><span class="mini-label">Currency active</span><p>{{ cs.get('currency_active') or 'Not stated' }}</p></div>
+        </div>
+        {% set gaps = cs.get('continuity_gaps') or [] %}
+        <div class="subcard subcard-wide">
+          <span class="mini-label">Employment continuity gaps</span>
+          {% if gaps %}
+          <ul class="issue-list">{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>
+          {% else %}
+          <p class="muted small">No employment gaps were identified in the CV.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Three-bucket skill gap analysis</span>
+        <h2>What is proven, missing and negotiable</h2>
+        <div class="bucket-grid">
+          <article class="bucket bucket-verified">
+            <header><span class="bucket-dot" aria-hidden="true"></span><h3>Verified skills</h3></header>
+            {% set items = buckets.get('verified') or [] %}
+            {% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="muted small">No verified skills were listed.</p>{% endif %}
+          </article>
+          <article class="bucket bucket-gap">
+            <header><span class="bucket-dot" aria-hidden="true"></span><h3>Gap analysis <small>Unsaturated</small></h3></header>
+            {% set items = buckets.get('gap_unsaturated') or [] %}
+            {% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="muted small">No critical gaps were identified.</p>{% endif %}
+          </article>
+          <article class="bucket bucket-negotiable">
+            <header><span class="bucket-dot" aria-hidden="true"></span><h3>Negotiable skills</h3></header>
+            {% set items = buckets.get('negotiable') or [] %}
+            {% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="muted small">No secondary gaps were listed.</p>{% endif %}
+          </article>
+        </div>
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Document intelligence</span>
+        <h2>ATS readiness and AI-content check</h2>
+        <div class="analytics-grid">
+          <article class="subcard">
+            <header class="subcard-head"><div><span class="mini-label">Estimated ATS parsing score</span><strong>{{ '%.0f'|format(ats.get('parse_score', 0)) }}/100</strong></div></header>
+            <div class="bar"><i style="width: {{ ats.get('parse_score', 0) }}%"></i></div>
+            {% set issues = ats.get('issues') or [] %}
+            {% if issues %}
+            <ul class="issue-list">{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+            {% else %}<p class="muted small">No ATS formatting or keyword issues were flagged.</p>{% endif %}
+          </article>
+          <article class="subcard">
+            <header class="subcard-head">
+              <div><span class="mini-label">Generic AI-written content risk</span><strong>Score {{ '%.0f'|format(aicheck.get('score', 0)) }}/100</strong></div>
+              <span class="badge risk-{{ (aicheck.get('risk_level') or 'low')|lower }}">{{ aicheck.get('risk_level') or 'Low' }}</span>
+            </header>
+            {% set phrases = aicheck.get('flagged_phrases') or [] %}
+            {% if phrases %}
+            <ul class="quote-list">{% for phrase in phrases %}<li>“{{ phrase }}”</li>{% endfor %}</ul>
+            {% else %}<p class="muted small">No generic cliches or templated phrases were quoted from this CV.</p>{% endif %}
+            <p class="muted small">This is a writing-quality signal for interviewers, not an accusation of plagiarism.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Interview architect</span>
+        <h2>Round-ready interview script</h2>
+        {% if rounds %}
+        <div class="round-list">
+          {% for round in rounds %}
+          <article class="round-card">
+            <header class="round-head">
+              <span class="round-num">{{ '%02d'|format(loop.index) }}</span>
+              <div><h3>{{ round.title }}</h3>{% if round.focus %}<p class="muted small">{{ round.focus }}</p>{% endif %}</div>
+            </header>
+            {% set questions = round.questions or [] %}
+            {% if questions %}
+            <ol class="question-list">
+              {% for q in questions %}
+              <li>
+                <p class="question-text">{{ q.question }}</p>
+                {% if q.probe %}<p class="probe"><strong>Probe:</strong> {{ q.probe }}</p>{% endif %}
+                <div class="signal-grid">
+                  <div class="signal signal-strong"><span>Strong answer</span><p>{{ q.strong_signal or '—' }}</p></div>
+                  <div class="signal signal-weak"><span>Weak answer</span><p>{{ q.weak_signal or '—' }}</p></div>
+                </div>
+              </li>
+              {% endfor %}
+            </ol>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted small">The interview script was not returned for this candidate. Re-run the screening to generate one.</p>
+        {% endif %}
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Work-style intelligence</span>
+        <h2>AI-inferred interview indicators</h2>
+        <div class="banner banner-info disclaimer" role="note">
+          <strong>Not a clinical assessment.</strong> These indicators are inferred from CV language and should be treated as hypotheses to test in conversation, never as facts or diagnoses.
+        </div>
+        <div class="trait-grid">
+          <div class="subcard"><span class="mini-label">Leadership style</span><p>{{ psych.get('leadership_style') or 'Not determined' }}</p></div>
+          <div class="subcard"><span class="mini-label">Communication style</span><p>{{ psych.get('communication_style') or 'Not determined' }}</p></div>
+          <div class="subcard"><span class="mini-label">Decision risk index</span><p><span class="badge risk-{{ (psych.get('risk_index') or 'balanced')|lower }}">{{ psych.get('risk_index') or 'Balanced' }}</span></p></div>
+          <div class="subcard"><span class="mini-label">Target role alignment</span><p>{{ psych.get('target_role_alignment') or 'Not determined' }}</p></div>
+        </div>
+        {% set flags = psych.get('behavioral_red_flags') or [] %}
+        <div class="subcard subcard-wide">
+          <span class="mini-label">Behavioral red flags / interview indicators</span>
+          {% if flags %}
+          <ul class="issue-list issue-list-warn">{% for flag in flags %}<li>{{ flag }}</li>{% endfor %}</ul>
+          {% else %}
+          <p class="muted small">No behavioral red flags were inferred from the CV.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="panel glass reveal">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Dynamic questionnaire</span>
+            <h2>Situational judgment questions</h2>
+          </div>
+          <span class="badge badge-soft">{{ sjt|length }} question{{ 's' if sjt|length != 1 }}</span>
+        </div>
+        <p class="muted small">Tailored to this candidate's inferred profile and gaps. Each option includes what the response may signal.</p>
+        {% if sjt %}
+        <div class="sjt-list">
+          {% for q in sjt %}
+          <article class="sjt-card">
+            <h3><span class="sjt-num">{{ loop.index }}</span>{{ q.question }}</h3>
+            {% set options = q.options or [] %}
+            {% if options %}
+            <div class="sjt-options">
+              {% for opt in options %}
+              <div class="sjt-option">
+                <span class="sjt-letter" aria-hidden="true">{{ 'ABCD'[loop.index0] }}</span>
+                <div><p>{{ opt.text }}</p>{% if opt.signal %}<small><strong>Signal:</strong> {{ opt.signal }}</small>{% endif %}</div>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if q.listen_for %}
+            <div class="listen-for"><strong>Listen for:</strong> {{ q.listen_for }}</div>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted small">No situational judgment questions were returned for this candidate. Re-run the screening to generate them.</p>
+        {% endif %}
+      </section>
+
+      <details class="panel glass logs-drawer reveal">
+        <summary>
+          <span><strong>Extraction logs</strong> <small class="muted">{{ logs|length }} record{{ 's' if logs|length != 1 }}</small></span>
+          <span class="muted small">Open to trace how this CV was parsed</span>
+        </summary>
+        <div class="logs-drawer-body">{{ logs_table(logs) }}</div>
+      </details>
+    </div>
+
+    <aside class="detail-aside">
+      <section class="panel glass notes-panel reveal" data-notes-panel data-screening-id="{{ r.id }}">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Internal workspace</span>
+            <h2>Recruiter notes</h2>
+          </div>
+          <span class="badge badge-soft" data-notes-count>{{ notes|length }}</span>
+        </div>
+        <form class="note-form" data-note-form>
+          <label class="sr-only" for="note_text">New recruiter note</label>
+          <textarea class="input" id="note_text" name="note_text" rows="3" maxlength="4000" placeholder="Capture interview signals, follow-ups or calibration context..." required></textarea>
+          <button class="btn btn-primary btn-sm btn-block" type="submit">Save note</button>
+        </form>
+        <div class="notes-list" data-notes-list>
+          {% for note in notes %}
+          <article class="note-item {{ 'is-pinned' if note.pinned }}" data-note-id="{{ note.id }}" data-can-delete="{{ 'true' if current_role == 'master' or note.author_id == current_user_id else 'false' }}">
+            <header>
+              <span class="note-author">Recruiter note</span>
+              {% if note.pinned %}<span class="pin-label">Pinned</span>{% endif %}
+              <time datetime="{{ note.created_at }}">{{ note.created_at|dt('%d %b, %H:%M') }}</time>
+            </header>
+            <p>{{ note.note_text }}</p>
+            <div class="note-actions">
+              <button class="note-btn" type="button" data-note-pin aria-pressed="{{ 'true' if note.pinned else 'false' }}">{{ 'Unpin' if note.pinned else 'Pin' }}</button>
+              {% if current_role == 'master' or note.author_id == current_user_id %}
+              <button class="note-btn note-btn-danger" type="button" data-note-delete>Delete</button>
+              {% endif %}
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+        <div class="empty-state compact notes-empty" data-notes-empty {{ 'hidden' if notes else '' }}>
+          <p class="muted small">No notes yet. Capture interview signals here.</p>
+        </div>
+      </section>
+
+      <section class="panel glass reveal">
+        <span class="eyebrow">Extracted text</span>
+        <h2>CV source</h2>
+        <details class="extracted-details">
+          <summary>Show extracted CV text ({{ r.extracted_text|length if r.extracted_text else 0 }} chars)</summary>
+          <pre class="extracted-text">{{ r.extracted_text or 'No text stored.' }}</pre>
+        </details>
+      </section>
+    </aside>
+  </div>
+{% endif %}
+{% endblock %}

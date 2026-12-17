@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070a16">
+  <meta name="description" content="{{ brand }} — AI recruitment, interview and hiring decision operations.">
+  <title>{% block title %}{{ brand }}{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %} {{ 'is-standalone' if standalone else 'has-shell' }}">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  {% if not standalone %}
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <a class="brand brand-sidebar" href="{{ url_for('pages.dashboard') }}" aria-label="{{ brand }} dashboard">
+        <span class="brand-mark">{{ brand[0]|upper }}</span>
+        <span class="brand-copy"><strong>{{ brand }}</strong><small>AI Talent Platform</small></span>
+      </a>
+
+      <nav class="nav-list" aria-label="Workspace">
+        <p class="nav-label">Workspace</p>
+        <a class="nav-link {{ 'is-active' if request.endpoint == 'pages.dashboard' }}" href="{{ url_for('pages.dashboard') }}">
+          <span class="nav-glyph" aria-hidden="true">◈</span><span>Dashboard</span>
+        </a>
+        <a class="nav-link {{ 'is-active' if request.endpoint == 'jobs.create_page' }}" href="{{ url_for('jobs.create_page') }}">
+          <span class="nav-glyph" aria-hidden="true">✦</span><span>Create Mandate</span>
+        </a>
+        <a class="nav-link {{ 'is-active' if request.endpoint in ['screening.screen_page', 'screening.batch_results', 'screening.result_detail'] }}" href="{{ url_for('screening.screen_page') }}">
+          <span class="nav-glyph" aria-hidden="true">◎</span><span>Screen CVs</span>
+        </a>
+        <p class="nav-label nav-label-second">Account</p>
+        <a class="nav-link" href="{{ url_for('pages.dashboard') }}#profile">
+          <span class="nav-glyph" aria-hidden="true">◇</span><span>Profile &amp; Settings</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <span class="avatar" aria-hidden="true">{{ (current_user.full_name or current_user.email or 'U')[0]|upper }}</span>
+          <div class="sidebar-user-copy">
+            <strong>{{ current_user.full_name or 'Staff member' }}</strong>
+            <small>{{ current_user.email }}</small>
+          </div>
+        </div>
+        <span class="badge badge-role role-{{ current_role }}">{{ current_role|capitalize }}</span>
+        <form action="{{ url_for('auth.logout') }}" method="post" class="logout-form">
+          <button class="btn btn-ghost btn-sm btn-block" type="submit">Sign out</button>
+        </form>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" type="button" data-sidebar-close aria-label="Close navigation"></button>
+
+    <div class="app-frame">
+      <header class="topbar">
+        <button class="icon-btn sidebar-toggle" type="button" data-sidebar-toggle aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+          <span aria-hidden="true">☰</span>
+        </button>
+        <div class="topbar-title">{% block page_title %}{{ brand }}{% endblock %}</div>
+        <div class="topbar-right">
+          <span class="topbar-role">{{ current_role|capitalize }} access</span>
+          <span class="avatar avatar-sm" aria-hidden="true">{{ (current_user.full_name or current_user.email or 'U')[0]|upper }}</span>
+        </div>
+      </header>
+  {% endif %}
+
+  {% if not standalone %}
+      <main id="main" class="main">
+  {% else %}
+  <main id="main">
+  {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if not standalone %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Screen CVs · {{ brand }}{% endblock %}
+{% block page_title %}Screen CVs{% endblock %}
+{% block content %}
+<div class="page-heading reveal">
+  <div>
+    <span class="eyebrow">Calibration screening</span>
+    <h1>Read every CV. Rank on evidence.</h1>
+    <p class="muted">Pick a mandate or bring your own job description, then upload up to {{ max_batch_files }} CVs.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="btn btn-ghost" href="{{ url_for('screening.batch_results') }}">Recent leaderboard →</a>
+  </div>
+</div>
+
+{% if page_error %}
+<div class="banner banner-warn reveal" role="status"><strong>Heads up.</strong> {{ page_error }}</div>
+{% endif %}
+
+<div class="screen-grid">
+  <form id="screen-form" class="panel glass reveal" data-screen-form data-max-mb="{{ max_upload_mb }}" data-max-files="{{ max_batch_files }}" enctype="multipart/form-data" novalidate>
+    <section class="form-section">
+      <div class="section-title-row">
+        <span class="step-dot">1</span>
+        <div><h2>Choose the job description</h2><p class="muted small">Evaluate against an existing mandate or a custom JD.</p></div>
+      </div>
+
+      <div class="jd-choice-grid" role="radiogroup" aria-label="Job description source">
+        <label class="choice-card {{ 'is-disabled' if not jobs }}">
+          <input type="radio" name="jd_choice" value="existing" {{ 'checked' if jobs else 'disabled' }}>
+          <span class="choice-icon" aria-hidden="true">✦</span>
+          <span><strong>Existing mandate</strong><small>{{ jobs|length }} saved job{{ 's' if jobs|length != 1 }}</small></span>
+        </label>
+        <label class="choice-card">
+          <input type="radio" name="jd_choice" value="custom" {{ 'checked' if not jobs }}>
+          <span class="choice-icon" aria-hidden="true">✎</span>
+          <span><strong>Custom job description</strong><small>Paste text or upload PDF, DOCX, TXT</small></span>
+        </label>
+      </div>
+
+      <div class="field jd-panel" data-jd-panel="existing" {{ 'hidden' if not jobs }}>
+        <label for="job_id">Saved mandate</label>
+        <select class="input" id="job_id" name="job_id" {{ 'disabled' if not jobs }}>
+          {% for job in jobs %}
+          <option value="{{ job.id }}">{{ job.role_title }}{% if job.company_name %} · {{ job.company_name }}{% endif %} ({{ job.status }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="jd-panel" data-jd-panel="custom" {{ 'hidden' if jobs }}>
+        <div class="field">
+          <label for="custom_jd">Paste the job description</label>
+          <textarea class="input" id="custom_jd" name="custom_jd" rows="7" maxlength="30000" placeholder="Responsibilities, required stack, experience level, location..." {{ 'disabled' if jobs }}></textarea>
+        </div>
+        <div class="field">
+          <label for="jd_file">Or upload a JD file <span class="label-optional">optional</span></label>
+          <input class="input file-input" id="jd_file" name="jd_file" type="file" accept=".pdf,.docx,.txt" {{ 'disabled' if jobs }}>
+          <span class="field-hint">If both are provided, the uploaded file is used.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="section-title-row">
+        <span class="step-dot">2</span>
+        <div><h2>Upload candidate CVs</h2><p class="muted small">PDF, DOCX, TXT, PNG, JPG or WEBP · max {{ max_upload_mb }} MB each · up to {{ max_batch_files }} files.</p></div>
+      </div>
+
+      <label class="upload-zone" for="cvs" data-dropzone>
+        <input class="sr-only" id="cvs" name="cvs" type="file" multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" required>
+        <span class="upload-glyph" aria-hidden="true">⇪</span>
+        <strong>Drop CVs here or click to browse</strong>
+        <span class="muted small">Scanned PDFs and images switch to Groq Vision OCR automatically.</span>
+      </label>
+      <ul class="file-list" data-file-list aria-live="polite"></ul>
+    </section>
+
+    <div class="form-error" data-form-error role="alert" hidden></div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary btn-lg" type="submit" data-screen-submit>
+        <span class="btn-spinner" aria-hidden="true" hidden></span>
+        <span data-screen-submit-label>Screen CVs</span>
+      </button>
+      <p class="muted small" data-screen-status aria-live="polite">Ready when you are.</p>
+    </div>
+  </form>
+
+  <aside class="screen-aside">
+    <section class="panel glass reveal" style="--delay: 70ms">
+      <span class="eyebrow">Extraction pipeline</span>
+      <h3>One pass per file, logged end to end</h3>
+      <ul class="pipeline-list">
+        <li><span class="pipeline-dot" aria-hidden="true"></span><div><strong>PDF</strong><small>pypdf page by page. If text is under 120 characters, the first 4 pages are rendered and sent to Groq Vision OCR.</small></div></li>
+        <li><span class="pipeline-dot" aria-hidden="true"></span><div><strong>DOCX</strong><small>python-docx reads paragraphs and table cells.</small></div></li>
+        <li><span class="pipeline-dot" aria-hidden="true"></span><div><strong>TXT</strong><small>UTF-8 with a Latin-1 fallback.</small></div></li>
+        <li><span class="pipeline-dot" aria-hidden="true"></span><div><strong>Images</strong><small>PNG, JPG and WEBP go straight to Groq Vision OCR.</small></div></li>
+      </ul>
+    </section>
+
+    <section class="panel glass reveal" style="--delay: 130ms">
+      <span class="eyebrow">Score categories</span>
+      <div class="bucket-list">
+        <div><span class="badge badge-elite">Elite</span><strong>90–100%</strong></div>
+        <div><span class="badge badge-strong">Strong</span><strong>75–89%</strong></div>
+        <div><span class="badge badge-considerations">Considerations</span><strong>50–74%</strong></div>
+        <div><span class="badge badge-irrelevant">Irrelevant</span><strong>0–49%</strong></div>
+      </div>
+    </section>
+
+    <section class="panel glass reveal" style="--delay: 190ms">
+      <span class="eyebrow">Weighted decision engine</span>
+      <ul class="weight-list">
+        {% for key, weight in score_weights.items() %}
+        <li><span>{{ weight_labels.get(key, key) }}</span><strong>{{ '%g'|format(weight) }}%</strong></li>
+        {% endfor %}
+      </ul>
+      <p class="muted small">Final score is the weighted total. At or above {{ '%g'|format(accept_threshold) }}% the recommendation is ACCEPTED; below it, REJECTED.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}
