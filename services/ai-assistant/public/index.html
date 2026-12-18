@@ -3,66 +3,177 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f7fc">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
   <meta name="description" content="Recruitify Assistant — policy-grounded answers for candidates and hiring clients.">
   <title>Recruitify Assistant — Policy-grounded HR help</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/history.css">
   <link rel="stylesheet" href="/markdown.css">
+  <noscript><style>[data-reveal]{opacity:1!important;transform:none!important}</style></noscript>
 </head>
 <body class="chat-collapsed">
 
   <a class="sr-only sr-only-focusable" href="#message-input">Skip to the chat box</a>
 
   <!-- Standalone page / backdrop behind the floating widget -->
-  <div class="page-backdrop" aria-hidden="true">
-    <div class="page-glow page-glow-one"></div>
-    <div class="page-glow page-glow-two"></div>
-
+  <div class="page-backdrop">
     <header class="page-nav">
       <div class="brand-lockup">
-        <span class="brand-mark">R</span>
+        <span class="brand-mark" aria-hidden="true">R</span>
         <div class="brand-copy">
           <strong>Recruitify</strong>
           <span>People operations assistant</span>
         </div>
       </div>
-      <span class="page-pill"><i class="fa-solid fa-shield-halved"></i> Policy-grounded answers</span>
+      <nav class="page-nav-links" aria-label="Page sections">
+        <a href="#capabilities">Capabilities</a>
+        <a href="#rules">Principles</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <span class="page-pill"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Policy-grounded answers</span>
     </header>
 
-    <main class="page-hero">
-      <span class="page-eyebrow"><span class="page-dot"></span> Recruitify HR &amp; recruitment helpdesk</span>
-      <h1>Answers from policy.<br><span>Not from guesswork.</span></h1>
-      <p class="page-lede">
-        Ask about hiring steps, application follow-ups, fee bands, payment terms, replacement clauses, SLAs or who to contact next. The assistant answers strictly from Recruitify's approved knowledge base.
-      </p>
-      <div class="page-actions">
-        <button class="page-cta" type="button" data-widget-open>
-          <i class="fa-regular fa-comments" aria-hidden="true"></i>
+    <main class="page-main">
+      <section class="page-hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <span class="page-eyebrow" data-reveal><span class="page-dot" aria-hidden="true"></span> Recruitify HR &amp; recruitment helpdesk</span>
+          <h1 id="hero-title" data-reveal style="--reveal-delay:70ms">Answers from policy.<br><em>Not from guesswork.</em></h1>
+          <p class="page-lede" data-reveal style="--reveal-delay:140ms">
+            Ask about hiring steps, application follow-ups, fee bands, payment terms, replacement clauses, SLAs or who to contact next. The assistant answers strictly from Recruitify's approved knowledge base.
+          </p>
+          <div class="page-actions" data-reveal style="--reveal-delay:210ms">
+            <button class="page-cta" type="button" data-widget-open>
+              Open the assistant
+              <i class="fa-solid fa-arrow-right page-cta-arrow" aria-hidden="true"></i>
+            </button>
+            <a class="page-cta-secondary" href="#capabilities">
+              See what it knows
+              <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+            </a>
+          </div>
+          <dl class="hero-facts" data-reveal style="--reveal-delay:280ms">
+            <div><dt>01</dt><dd>Approved sources only</dd></div>
+            <div><dt>02</dt><dd>Role-aware contact routing</dd></div>
+            <div><dt>03</dt><dd>History stays in your browser</dd></div>
+          </dl>
+        </div>
+
+        <aside class="hero-card" data-reveal style="--reveal-delay:240ms" aria-label="Example policy-grounded answer">
+          <div class="hero-card-top">
+            <span class="hero-card-label">Verified answer</span>
+            <span class="hero-card-index">R / 01</span>
+          </div>
+          <p class="hero-card-q">&ldquo;What are the fee bands and payment terms for a hiring client?&rdquo;</p>
+          <div class="hero-card-rule" aria-hidden="true"></div>
+          <p class="hero-card-a">Answered from the approved <strong>Client Services Policy</strong>, with the right contact route for a confirmed hiring client.</p>
+          <div class="hero-card-tags">
+            <span><i class="fa-solid fa-check" aria-hidden="true"></i> Approved source</span>
+            <span>Role-aware</span>
+            <span>No guesswork</span>
+          </div>
+          <span class="hero-card-mark" aria-hidden="true">R</span>
+        </aside>
+      </section>
+
+      <div class="page-marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>Policy-grounded</span><i></i><span>Role-aware</span><i></i><span>Private by default</span><i></i><span>No invented facts</span><i></i>
+          <span>Policy-grounded</span><i></i><span>Role-aware</span><i></i><span>Private by default</span><i></i><span>No invented facts</span><i></i>
+        </div>
+      </div>
+
+      <section class="page-section" id="capabilities" aria-labelledby="capabilities-title">
+        <header class="section-head" data-reveal>
+          <span class="page-eyebrow"><span class="page-dot" aria-hidden="true"></span> What you can ask</span>
+          <h2 id="capabilities-title">A narrow scope.<br><em>A reliable answer.</em></h2>
+          <p>Four areas, one approved knowledge base. If a topic is not documented, the assistant says so and routes you to the right channel.</p>
+        </header>
+        <div class="capability-grid">
+          <article class="capability-card" data-reveal>
+            <div class="capability-top"><span class="capability-num">01</span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></div>
+            <h3>Hiring steps</h3>
+            <p>How roles are opened, screened and presented. What happens after an application and when to expect an update.</p>
+          </article>
+          <article class="capability-card" data-reveal style="--reveal-delay:80ms">
+            <div class="capability-top"><span class="capability-num">02</span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></div>
+            <h3>Fees &amp; terms</h3>
+            <p>Fee bands, payment terms and replacement clauses for confirmed hiring clients, quoted from policy.</p>
+          </article>
+          <article class="capability-card" data-reveal style="--reveal-delay:160ms">
+            <div class="capability-top"><span class="capability-num">03</span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></div>
+            <h3>SLAs &amp; timelines</h3>
+            <p>Response windows and service levels, so candidates and clients know what to expect and when.</p>
+          </article>
+          <article class="capability-card" data-reveal style="--reveal-delay:240ms">
+            <div class="capability-top"><span class="capability-num">04</span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></div>
+            <h3>The right contact</h3>
+            <p>Who to reach for updates, escalations or a new mandate. Contacts are matched to your role.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="page-section-dark" id="rules" aria-labelledby="rules-title">
+        <header class="section-head section-head-dark" data-reveal>
+          <span class="page-eyebrow page-eyebrow-dark"><span class="page-dot" aria-hidden="true"></span> Three rules</span>
+          <h2 id="rules-title">Built to be trusted,<br><em>not to sound clever.</em></h2>
+        </header>
+        <div class="page-promise-grid">
+          <article class="page-promise" data-reveal>
+            <span class="promise-icon"><i class="fa-solid fa-check-double" aria-hidden="true"></i></span>
+            <div><strong>No invented facts</strong><span>Undocumented policies get a plain &ldquo;not documented&rdquo; answer and a route to help.</span></div>
+          </article>
+          <article class="page-promise" data-reveal style="--reveal-delay:90ms">
+            <span class="promise-icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span>
+            <div><strong>Role-aware contacts</strong><span>Candidates see hiring channels. Business contacts are shown only to confirmed hiring clients.</span></div>
+          </article>
+          <article class="page-promise" data-reveal style="--reveal-delay:180ms">
+            <span class="promise-icon"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span>
+            <div><strong>Chats stay with you</strong><span>Conversation history is saved only in this browser, never on our server.</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="page-section" id="how" aria-labelledby="how-title">
+        <header class="section-head" data-reveal>
+          <span class="page-eyebrow"><span class="page-dot" aria-hidden="true"></span> How it works</span>
+          <h2 id="how-title">Three steps.<br><em>No detours.</em></h2>
+        </header>
+        <ol class="step-grid">
+          <li class="step-card" data-reveal>
+            <span class="step-num">01</span>
+            <h3>Ask in plain words</h3>
+            <p>Type your question or choose Candidate or Hiring Client to start with the right context.</p>
+          </li>
+          <li class="step-card" data-reveal style="--reveal-delay:100ms">
+            <span class="step-num">02</span>
+            <h3>Get a sourced answer</h3>
+            <p>The assistant checks the approved knowledge base and answers only from what it finds there.</p>
+          </li>
+          <li class="step-card" data-reveal style="--reveal-delay:200ms">
+            <span class="step-num">03</span>
+            <h3>Know your next step</h3>
+            <p>If policy does not cover it, you get a clear hand-off to the right team instead of a guess.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="page-cta-band" data-reveal aria-labelledby="cta-title">
+        <div>
+          <span class="page-eyebrow page-eyebrow-dark"><span class="page-dot" aria-hidden="true"></span> Start a conversation</span>
+          <h2 id="cta-title">Have a question about a policy?</h2>
+          <p>Ask the Recruitify Assistant. It opens right here and keeps your history on this device.</p>
+        </div>
+        <button class="page-cta page-cta-light" type="button" data-widget-open>
           Open the assistant
           <i class="fa-solid fa-arrow-right page-cta-arrow" aria-hidden="true"></i>
         </button>
-      </div>
-
-      <div class="page-promise-grid">
-        <article class="page-promise">
-          <span class="promise-icon"><i class="fa-solid fa-check-double" aria-hidden="true"></i></span>
-          <div><strong>No invented facts</strong><span>Undocumented policies get a plain "not documented" answer and a route to help.</span></div>
-        </article>
-        <article class="page-promise">
-          <span class="promise-icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span>
-          <div><strong>Role-aware contacts</strong><span>Candidates see hiring channels. Business contacts are shown only to confirmed hiring clients.</span></div>
-        </article>
-        <article class="page-promise">
-          <span class="promise-icon"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span>
-          <div><strong>Chats stay with you</strong><span>Conversation history is saved only in this browser, never on our server.</span></div>
-        </article>
-      </div>
+      </section>
     </main>
 
     <footer class="page-footer">
@@ -83,7 +194,7 @@
       <aside id="history-sidebar" class="history-sidebar" aria-label="Conversation history">
         <div class="history-head">
           <div class="brand-lockup brand-lockup-sm">
-            <span class="brand-mark">R</span>
+            <span class="brand-mark" aria-hidden="true">R</span>
             <div class="brand-copy">
               <strong>Recruitify</strong>
               <span>Conversation history</span>
@@ -116,7 +227,7 @@
           </button>
 
           <div class="chat-identity">
-            <span class="bot-avatar bot-avatar-sm"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span>
+            <span class="bot-avatar bot-avatar-sm" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
             <div class="chat-identity-copy">
               <strong>Recruitify Assistant</strong>
               <span><span class="online-dot" aria-hidden="true"></span> Policy-grounded · ready to help</span>
@@ -164,5 +275,6 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" defer></script>
   <script src="/script.js" defer></script>
+  <script src="/reveal.js" defer></script>
 </body>
 </html>

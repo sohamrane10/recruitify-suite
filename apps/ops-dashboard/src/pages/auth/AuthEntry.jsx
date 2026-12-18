@@ -77,7 +77,7 @@ export default function AuthEntry({ expectedRole }) {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 via-violet-600 to-indigo-700 text-white shadow-lg shadow-violet-950/50">
               <Sparkles className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span className="font-['Space_Grotesk'] text-lg font-bold tracking-tight text-white">{APP_NAME}</span>
+            <span className="font-display text-lg font-bold tracking-tight text-white">{APP_NAME}</span>
           </Link>
           <Link to="/login" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> All entries
@@ -89,7 +89,7 @@ export default function AuthEntry({ expectedRole }) {
             <Icon className="h-6 w-6" aria-hidden="true" />
           </span>
           <span className="eyebrow">{meta.eyebrow}</span>
-          <h1 className="font-['Space_Grotesk'] text-3xl font-bold tracking-tight text-white">{meta.title}</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-white">{meta.title}</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">{meta.subtitle}</p>
 
           {!configured ? (

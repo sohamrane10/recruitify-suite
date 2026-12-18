@@ -877,3 +877,53 @@ ${job.jd_html || ""}
     }
   }
 })();
+
+/* Scroll-triggered reveal for pages and panels. */
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+  root.classList.add("js-reveal");
+
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const allReveals = () => Array.from(document.querySelectorAll(".reveal"));
+
+  if (reduceMotion || typeof IntersectionObserver !== "function") {
+    allReveals().forEach((element) => element.classList.add("is-visible"));
+    return;
+  }
+
+  const seen = new WeakSet();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-visible");
+        observer.unobserve(entry.target);
+      });
+    },
+    { threshold: 0.1, rootMargin: "0px 0px -5% 0px" }
+  );
+
+  function observe(element) {
+    if (!element || seen.has(element)) return;
+    seen.add(element);
+    observer.observe(element);
+  }
+
+  function scan(scope) {
+    if (!scope) return;
+    if (scope.nodeType === 1 && scope.matches(".reveal")) observe(scope);
+    if (scope.querySelectorAll) scope.querySelectorAll(".reveal").forEach(observe);
+  }
+
+  scan(document);
+
+  new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      mutation.addedNodes.forEach((node) => {
+        if (node.nodeType === 1) scan(node);
+      });
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+})();

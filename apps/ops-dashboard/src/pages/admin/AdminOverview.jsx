@@ -180,7 +180,7 @@ export default function AdminOverview() {
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                   </div>
-                  <strong className="mt-4 block font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-white">{kpi.value}</strong>
+                  <strong className="mt-4 block font-display text-4xl font-bold tracking-tight text-white">{kpi.value}</strong>
                   <p className="mt-2 text-xs text-slate-400">{kpi.hint}</p>
                 </article>
               );

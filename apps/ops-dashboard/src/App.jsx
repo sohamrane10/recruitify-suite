@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute, { FullScreenLoader } from "./components/ProtectedRoute";
+import ScrollReveal from "./components/ScrollReveal";
 import AdminLayout from "./layouts/AdminLayout";
 import TeamLayout from "./layouts/TeamLayout";
 import LoginSelector from "./pages/auth/LoginSelector";
@@ -24,8 +25,10 @@ function HomeRedirect() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomeRedirect />} />
+    <>
+      <ScrollReveal />
+      <Routes>
+        <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginSelector />} />
       <Route path="/login/master" element={<MasterLogin />} />
       <Route path="/login/manager" element={<ManagerLogin />} />
@@ -62,6 +65,7 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }

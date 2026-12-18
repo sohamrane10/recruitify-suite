@@ -46,10 +46,10 @@ export default function LoginSelector() {
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-400 via-violet-600 to-indigo-700 text-white shadow-xl shadow-violet-950/50">
               <Sparkles className="h-6 w-6" aria-hidden="true" />
             </span>
-            <span className="font-['Space_Grotesk'] text-2xl font-bold tracking-tight text-white">{APP_NAME}</span>
+            <span className="font-display text-2xl font-bold tracking-tight text-white">{APP_NAME}</span>
           </Link>
           <span className="eyebrow">Operations dashboard</span>
-          <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-white sm:text-5xl">Choose your entry.</h1>
+          <h1 className="font-display text-4xl font-bold tracking-tight text-white sm:text-5xl">Choose your entry.</h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
             One secure sign-in for every desk. Pick the entry that matches your role. Access is checked against the Recruitify staff authorization tables on every session.
           </p>
@@ -73,7 +73,7 @@ export default function LoginSelector() {
                 <span className={`mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border ${entry.iconBox}`}>
                   <Icon className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <h2 className="font-['Space_Grotesk'] text-xl font-bold text-white">{entry.title}</h2>
+                <h2 className="font-display text-xl font-bold text-white">{entry.title}</h2>
                 <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-400">{entry.description}</p>
                 <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-violet-300 transition group-hover:text-white">
                   Sign in as {entry.title}
