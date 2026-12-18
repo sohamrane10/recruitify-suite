@@ -64,6 +64,10 @@ grant usage, select on sequence public.pending_clients_id_seq to authenticated;
 grant usage, select on sequence public.candidates_id_seq to authenticated;
 grant usage, select on sequence public.candidate_stage_history_id_seq to authenticated;
 
+-- The backend service-role client needs full table access; RLS is bypassed for service_role.
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
 -- ---------------------------------------------------------------------------
 -- Master: full CRUD on every table, including staff authorization tables
 -- ---------------------------------------------------------------------------
