@@ -13,7 +13,7 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const GROQ_MODEL = (process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim();
+const GROQ_MODEL = (process.env.GROQ_MODEL || "openai/gpt-oss-120b").trim();
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
 const BRAND = (process.env.BRAND_NAME || BRAND_NAME || "Recruitify").trim() || "Recruitify";
 

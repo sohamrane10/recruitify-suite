@@ -37,11 +37,11 @@ services:
       - key: OPS_DASHBOARD_ORIGIN
         sync: false
       - key: GROQ_MODEL_DEEP
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: GROQ_MODEL_FAST
-        value: llama-3.1-8b-instant
+        value: openai/gpt-oss-20b
       - key: GROQ_MODEL_VISION
-        value: llama-3.2-11b-vision
+        value: qwen/qwen3.8-27b
 
   - type: web
     name: recruitify-ai-assistant
@@ -57,7 +57,7 @@ services:
       - key: BRAND_NAME
         value: Recruitify
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: GROQ_API_KEY
         sync: false
       - key: CORS_ALLOWED_ORIGINS
