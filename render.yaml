@@ -1,0 +1,64 @@
+# Render Blueprint for the two backend services.
+# Ops dashboard is a static site and deploys to Vercel (see DEPLOYMENT.md).
+# Secrets marked sync: false must be filled in the Render dashboard.
+
+services:
+  - type: web
+    name: recruitify-ai-platform
+    runtime: python
+    plan: free
+    rootDir: services/ai-platform
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -c gunicorn.conf.py server:app
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: FLASK_ENV
+        value: production
+      - key: BRAND_NAME
+        value: Recruitify
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INTERNAL_API_TOKEN
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PERPLEXITY_API_KEY
+        sync: false
+      - key: OPS_DASHBOARD_ORIGIN
+        sync: false
+      - key: GROQ_MODEL_DEEP
+        value: llama-3.3-70b-versatile
+      - key: GROQ_MODEL_FAST
+        value: llama-3.1-8b-instant
+      - key: GROQ_MODEL_VISION
+        value: llama-3.2-11b-vision
+
+  - type: web
+    name: recruitify-ai-assistant
+    runtime: node
+    plan: free
+    rootDir: services/ai-assistant
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: BRAND_NAME
+        value: Recruitify
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false

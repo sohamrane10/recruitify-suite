@@ -369,7 +369,13 @@ Request:
 
 ---
 
-## 7. Quick verification checklist
+## 7. Deployment
+
+See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the full guide: Supabase migrations and first master, Render blueprint (`render.yaml`) for the AI Platform and AI Assistant, Vercel settings (`apps/ops-dashboard/vercel.json`) for the Ops Dashboard, and post-deploy checks.
+
+---
+
+## 8. Quick verification checklist
 
 ```bash
 # Product 1 — Python syntax and app import
