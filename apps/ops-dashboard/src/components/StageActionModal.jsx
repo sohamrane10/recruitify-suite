@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { AlertTriangle, ArrowRight, BriefcaseBusiness, Info, ShieldAlert } from "lucide-react";
 import Modal from "./Modal";
+import RefillButton from "./RefillButton";
 import StatusBadge from "./StatusBadge";
 import { getErrorMessage, supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { useFormDraft } from "../hooks/useFormDraft";
 import { useToast } from "./Toast";
 
 const MODE_META = {
@@ -44,7 +46,7 @@ export default function StageActionModal({ candidate, mode, activeClients = [], 
   const { toast } = useToast();
   const [clientId, setClientId] = useState("");
   const [decision, setDecision] = useState("approve");
-  const [comment, setComment] = useState("");
+  const [comment, setComment, resetComment] = useFormDraft(`stage-note-${candidate?.id || "new"}-${mode || "move"}`, "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -147,6 +149,7 @@ export default function StageActionModal({ candidate, mode, activeClients = [], 
         toast(`${candidate.full_name} moved to Offer Stage. One vacancy was reserved at ${candidate.assigned_client_name || "the client"}.`, "success");
       }
 
+      resetComment();
       onSuccess?.();
       onClose?.();
     } catch (err) {
@@ -282,7 +285,10 @@ export default function StageActionModal({ candidate, mode, activeClients = [], 
         ) : null}
 
         <div>
-          <label htmlFor="stage-comment" className="label">{meta.commentLabel}</label>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="stage-comment" className="label mb-0">{meta.commentLabel}</label>
+            <RefillButton onReset={resetComment} title="Clear the saved note and start from scratch" />
+          </div>
           <textarea
             id="stage-comment"
             className="input min-h-[104px]"

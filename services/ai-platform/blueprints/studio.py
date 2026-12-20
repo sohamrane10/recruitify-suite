@@ -24,6 +24,7 @@ from config import Config
 from services import evaluator_service, llm_service
 from services.llm_service import LLMConfigurationError, LLMError
 from services.parser_service import ExtractionError, extract_document
+from services.interview_proctoring import summarize_proctoring
 from services.security import (
     CV_EXTENSIONS,
     UploadValidationError,
@@ -983,7 +984,7 @@ INTERVIEW_WEIGHTS = {
 @internal_or_jwt_required
 def list_interviews():
     admin = _admin()
-    query = admin.table("interviews").select("id,candidate_id,job_id,candidate_name,role_title,status,duration_seconds,result,created_at,updated_at")
+    query = admin.table("interviews").select("id,candidate_id,job_id,candidate_name,role_title,status,duration_seconds,result,created_at,updated_at,candidate_token")
     query = _candidate_filter(query, request.args.get("candidate_id"))
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
     return jsonify({"interviews": rows})
@@ -1100,6 +1101,7 @@ def create_interview():
         "transcript": [],
         "result": {},
         "status": "in_progress",
+        "candidate_token": str(uuid.uuid4()),
         "created_by": g.user["id"],
     }
     inserted = unwrap(admin.table("interviews").insert(row).execute()) or []
@@ -1178,33 +1180,15 @@ def save_interview_answer(interview_id):
     return jsonify({"ok": True, "transcript": transcript, "interview": updated[0] if updated else None})
 
 
-@studio_bp.route("/api/interviews/<uuid:interview_id>/complete", methods=["POST"])
-@internal_or_jwt_required
-def complete_interview(interview_id):
-    _require_ai()
-    admin = _admin()
-    rows = unwrap(admin.table("interviews").select("*").eq("id", str(interview_id)).limit(1).execute()) or []
-    if not rows:
-        raise _ApiError("Interview not found.", "NOT_FOUND", 404)
-    interview = rows[0]
-    if interview.get("status") == "completed":
-        raise _ApiError("This interview is already completed.", "ALREADY_COMPLETED", 400)
-    payload = _json_body()
-    transcript = list(interview.get("transcript") or [])
-    if isinstance(payload, dict) and "transcript" in payload:
-        raw_transcript = payload.get("transcript")
-        if not isinstance(raw_transcript, list):
-            raise _ApiError("Send the transcript as a list of answer entries.", "INVALID_TRANSCRIPT", 400)
-        if raw_transcript:
-            transcript = raw_transcript
-    clean_transcript = []
-    for entry in transcript[:40]:
+def _clean_transcript_entries(raw_entries) -> list[dict]:
+    clean = []
+    for entry in (raw_entries or [])[:40]:
         if not isinstance(entry, dict):
             continue
         question = _text(entry.get("question"), 1000)
         if not question:
             continue
-        clean_transcript.append(
+        clean.append(
             {
                 "question_index": entry.get("question_index"),
                 "question": question,
@@ -1212,14 +1196,22 @@ def complete_interview(interview_id):
                 "created_at": entry.get("created_at") or _now_iso(),
             }
         )
-    transcript = clean_transcript
-    if not transcript:
-        raise _ApiError(
-            "No answers were recorded. Record at least one answer with a question first.",
-            "EMPTY_TRANSCRIPT",
-            400,
-        )
+    return clean
 
+
+def _evaluate_and_complete_interview(
+    admin,
+    interview,
+    transcript: list[dict],
+    duration_seconds: int,
+    actor_email: str,
+    actor_role: str,
+):
+    """Score the transcript, store the result and auto-advance the candidate.
+
+    Shared by the staff route and the public candidate video-call route.
+    Raises LLMConfigurationError / LLMError when the AI step fails.
+    """
     transcript_text = "\n\n".join(
         f"Q{i + 1}: {entry.get('question', '')}\nCandidate answer: {entry.get('answer') or '(no answer recorded)'}"
         for i, entry in enumerate(transcript)
@@ -1231,17 +1223,14 @@ def complete_interview(interview_id):
         f"=== INTERVIEW TRANSCRIPT ===\n{transcript_text}\n=== END TRANSCRIPT ===\n\n"
         "Evaluate the interview and return the required JSON object only."
     )
-    try:
-        raw = llm_service.complete_json(
-            INTERVIEW_EVAL_PROMPT,
-            user_prompt,
-            model=Config.GROQ_MODEL_DEEP,
-            temperature=0.1,
-            max_tokens=6000,
-            timeout=(15, 180),
-        )
-    except Exception as exc:
-        return _ai_error_response(exc)
+    raw = llm_service.complete_json(
+        INTERVIEW_EVAL_PROMPT,
+        user_prompt,
+        model=Config.GROQ_MODEL_DEEP,
+        temperature=0.1,
+        max_tokens=6000,
+        timeout=(15, 180),
+    )
 
     raw_dims = raw.get("dimension_scores") if isinstance(raw.get("dimension_scores"), dict) else {}
     dims = {key: _clamp(raw_dims.get(key), 0.0) for key in INTERVIEW_WEIGHTS}
@@ -1280,12 +1269,6 @@ def complete_interview(interview_id):
     if not match_reasoning:
         match_reasoning = "The decision is based on the weighted interview dimensions and the recorded answers."
 
-    try:
-        duration_seconds = int(payload.get("duration_seconds") or interview.get("duration_seconds") or 0)
-    except (TypeError, ValueError):
-        duration_seconds = 0
-    duration_seconds = max(0, min(duration_seconds, 86400))
-
     result = {
         "executive_summary": executive_summary,
         "match_reasoning": match_reasoning,
@@ -1307,6 +1290,10 @@ def complete_interview(interview_id):
         "next_round_focus": _list_text(raw.get("next_round_focus")),
         "completed_at": _now_iso(),
     }
+    proctoring = interview.get("proctoring") if isinstance(interview.get("proctoring"), dict) else {}
+    if proctoring:
+        result["proctoring"] = {**proctoring, "summary": summarize_proctoring(proctoring)}
+
     updated = unwrap(
         admin.table("interviews")
         .update(
@@ -1314,10 +1301,11 @@ def complete_interview(interview_id):
                 "transcript": transcript,
                 "result": result,
                 "status": "completed",
-                "duration_seconds": max(0, duration_seconds),
+                "duration_seconds": max(0, int(duration_seconds or 0)),
+                "completed_at": _now_iso(),
             }
         )
-        .eq("id", str(interview_id))
+        .eq("id", str(interview["id"]))
         .execute()
     ) or []
 
@@ -1354,8 +1342,8 @@ def complete_interview(interview_id):
                                 "to_stage": target_stage,
                                 "decision": "Approved",
                                 "comment": f"AI interview cleared with a weighted score of {weighted_score}%.",
-                                "actor_email": g.user.get("email") or "",
-                                "actor_role": g.role or "",
+                                "actor_email": actor_email or "",
+                                "actor_role": actor_role or "",
                             }
                         )
                         .execute()
@@ -1364,10 +1352,55 @@ def complete_interview(interview_id):
         except Exception:
             current_app.logger.info("Could not auto-advance candidate after interview.")
 
+    return result, stage_moved, (updated[0] if updated else None)
+
+
+@studio_bp.route("/api/interviews/<uuid:interview_id>/complete", methods=["POST"])
+@internal_or_jwt_required
+def complete_interview(interview_id):
+    _require_ai()
+    admin = _admin()
+    rows = unwrap(admin.table("interviews").select("*").eq("id", str(interview_id)).limit(1).execute()) or []
+    if not rows:
+        raise _ApiError("Interview not found.", "NOT_FOUND", 404)
+    interview = rows[0]
+    if interview.get("status") == "completed":
+        raise _ApiError("This interview is already completed.", "ALREADY_COMPLETED", 400)
+    payload = _json_body()
+    transcript = list(interview.get("transcript") or [])
+    if "transcript" in payload:
+        raw_transcript = payload.get("transcript")
+        if not isinstance(raw_transcript, list):
+            raise _ApiError("Send the transcript as a list of answer entries.", "INVALID_TRANSCRIPT", 400)
+        if raw_transcript:
+            transcript = raw_transcript
+    transcript = _clean_transcript_entries(transcript)
+    if not transcript:
+        raise _ApiError(
+            "No answers were recorded. Record at least one answer with a question first.",
+            "EMPTY_TRANSCRIPT",
+            400,
+        )
+    try:
+        duration_seconds = int(payload.get("duration_seconds") or interview.get("duration_seconds") or 0)
+    except (TypeError, ValueError):
+        duration_seconds = 0
+    duration_seconds = max(0, min(duration_seconds, 86400))
+    try:
+        result, stage_moved, saved = _evaluate_and_complete_interview(
+            admin,
+            interview,
+            transcript,
+            duration_seconds,
+            g.user.get("email") or "",
+            g.role or "",
+        )
+    except Exception as exc:
+        return _ai_error_response(exc)
     return jsonify(
         {
             "ok": True,
-            "interview": updated[0] if updated else None,
+            "interview": saved,
             "result": result,
             "stage_moved": stage_moved,
         }
@@ -1712,7 +1745,7 @@ Available pages in this web app (app base path shown):
 - /app/overview — Operations Overview: real-time metrics (Active Jobs, Total Candidates, Average Match Score, interviews, psychometrics), pipeline statistics and quick links to every tool.
 - /app/pipeline — Candidate Pipeline: every candidate and their current stage (Yet to be Contacted, Screening, Online Interview Scheduled, Online Interview Cleared, In-Person Interview, Shortlisted For Further Rounds, Offer Stage, Rejected). Create custom pipelines with your own stages for any organisation, assign candidates, move stages, assign clients, view history.
 - /app/screening — CV Screening: choose a job, or paste/upload a JD file (PDF, Word DOCX, TXT, JPG, JPEG, PNG, WEBP), upload CVs in the same formats, get ranked screening with decision engine (ACCEPTED/REJECTED), match reasoning, requirement saturation, skill gap buckets, Interview Architect script, psychometric indicators, recruiter notes.
-- /app/interviews — AI Interview Bot: select a candidate or type the candidate's name and notes, select a job or paste/upload a JD file, paste or upload a CV file (PDF, Word DOCX, TXT, JPG, JPEG, PNG, WEBP), run a 7-minute camera + microphone interview with questions from the JD and CV, live transcript via speech-to-text, then get an intelligence report with weighted decision.
+- /app/interviews — AI Interview Bot: select a candidate or type the candidate's name and notes, select a job or paste/upload a JD file, paste or upload a CV file (PDF, Word DOCX, TXT, JPG, JPEG, PNG, WEBP), create a video-call interview and copy the private candidate link (/interview/<token>). The candidate joins from the link: the AI interviewer speaks questions from the JD and CV out loud, records spoken answers as a transcript, and analyses the camera for eyes, lips, expressions, looking away, a second face and confusion. The candidate never sees the question plan, timer or transcript. The recruiter gets the transcript, weighted report and proctoring analysis.
 - /app/psychometric — Psychometric Test: select a candidate or type the candidate's name, upload a CV file and/or JD file (PDF, Word DOCX, TXT, JPG, JPEG, PNG, WEBP) or paste text, then get a tailored questionnaire for cultural fit, cognitive thinking, critical thinking, communication, leadership and soft skills, with best-fit role recommendations.
 - /app/jobs — Job Architect: create job descriptions, outreach emails and LinkedIn posts; lists all jobs.
 - /app/settings — Settings: switch between dark mode and light mode, view account details, open quick preferences.
@@ -1769,7 +1802,7 @@ Current page: {current_page or 'unknown'}
 App concepts you can explain:
 - Candidate pipeline stages: Yet to be Contacted, Screening, Online Interview Scheduled, Online Interview Cleared, In-Person Interview, Shortlisted For Further Rounds, Offer Stage, Rejected, Rejected by Client.
 - Screening decision engine: weighted dimensions (Technical Stack 40%, Relevant Experience 25%, Role/Domain Alignment 15%, Career Continuity 10%, Communication 10%); ACCEPTED at 75% or above.
-- AI interview: 7 minutes, camera and microphone, questions only from JD and CV, speech-to-text transcript, weighted interview score; ACCEPTED at 60% or above moves the candidate to Online Interview Cleared.
+- AI interview: candidate opens a private video-call link (no login), the AI interviewer asks questions aloud from JD and CV only, spoken answers become a saved transcript, camera proctoring measures eyes, lips, expressions, looking away, second faces and confusion. Candidate sees no question plan, timer or transcript. Weighted interview score; ACCEPTED at 60% or above moves the candidate to Online Interview Cleared.
 - Psychometric test: 12 tailored questions; reports cultural fit, cognitive thinking, critical thinking, communication, leadership, leadership style, communication style, risk index, red flags and best-fit roles.
 - Clients: active clients can receive sourced candidates; pending clients are prospects that can be promoted to active.
 

@@ -1,44 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  ArrowRight,
-  Camera,
-  CheckCircle2,
+  ArrowUpRight,
+  Check,
   Clock3,
+  Copy,
   Eye,
+  Link2,
   LoaderCircle,
-  Mic,
-  PhoneOff,
   Play,
   RefreshCw,
-  Square,
   Video,
 } from "lucide-react";
 import Modal from "../../components/Modal";
+import ProctoringReport from "../../components/ProctoringReport";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { INTERVIEW_WEIGHT_LABELS, formatDate } from "../../utils/constants";
 
-const INTERVIEW_SECONDS = 7 * 60;
-
-function pickMime() {
-  if (typeof MediaRecorder === "undefined") return "";
-  const options = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
-  return options.find((type) => MediaRecorder.isTypeSupported?.(type)) || "";
-}
-
-function extFor(mime) {
-  if (mime.includes("mp4")) return "mp4";
-  if (mime.includes("ogg")) return "ogg";
-  return "webm";
-}
+const INITIAL_FORM = {
+  candidate_id: "",
+  candidate_name: "",
+  candidate_notes: "",
+  job_id: "",
+  jd_text: "",
+  cv_text: "",
+  screening_id: "",
+};
+const FORM_KEY = "interviews-setup";
 
 function mmss(total) {
   const safe = Math.max(0, Math.floor(total));
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function candidateLink(token) {
+  if (!token) return "";
+  return `${window.location.origin}/interview/${token}`;
 }
 
 function ScoreBar({ label, value }) {
@@ -141,13 +143,21 @@ function PastInterviewModal({ id, onClose }) {
       .then((data) => setInterview(data.interview))
       .catch((err) => setError(err.message || "Could not load the interview."));
   }, [id]);
+  const proctoring = interview?.proctoring && Object.keys(interview.proctoring).length
+    ? interview.proctoring
+    : interview?.result?.proctoring;
   return (
     <Modal open onClose={onClose} size="xl" title={interview?.candidate_name || "Interview"} subtitle={interview ? `${interview.role_title || "Role"} · ${formatDate(interview.created_at, true)} · ${mmss(interview.duration_seconds || 0)}` : "Loading…"} footer={<button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>}>
       {error ? <p className="text-sm text-neutral-200">{error}</p> : null}
       {!interview && !error ? <div className="skeleton h-40 w-full" /> : null}
       {interview ? (
         <div className="space-y-5">
-          <InterviewReport result={interview.result || {}} />
+          {interview.status === "completed" ? <InterviewReport result={interview.result || {}} /> : (
+            <p className="rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3 text-sm text-neutral-300">
+              This interview is in progress. The candidate has answered {interview.transcript?.length || 0} of {(interview.questions || []).length} questions. The recruiter report appears after the candidate finishes.
+            </p>
+          )}
+          {proctoring ? <ProctoringReport proctoring={proctoring} /> : null}
           {interview.transcript?.length ? (
             <div>
               <h3 className="mb-2 text-sm font-bold text-white">Transcript</h3>
@@ -155,7 +165,7 @@ function PastInterviewModal({ id, onClose }) {
                 {interview.transcript.map((entry, index) => (
                   <li key={index} className="rounded-xl border border-white/10 bg-white/[0.025] p-3 text-sm">
                     <p className="font-semibold text-neutral-100">{entry.question}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-neutral-300">{entry.answer}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-neutral-300">{entry.answer || <span className="text-neutral-500">No answer recorded.</span>}</p>
                   </li>
                 ))}
               </ol>
@@ -164,6 +174,39 @@ function PastInterviewModal({ id, onClose }) {
         </div>
       ) : null}
     </Modal>
+  );
+}
+
+function CopyLinkButton({ token, toast, compact = false }) {
+  const [copied, setCopied] = useState(false);
+  const link = candidateLink(token);
+  async function copy() {
+    if (!link) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = link;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+      }
+      setCopied(true);
+      toast("Candidate interview link copied.", "success", 2200);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      toast("Could not copy automatically. Copy the link from the box.", "error", 4000);
+    }
+  }
+  return (
+    <button type="button" className={`btn ${compact ? "btn-secondary btn-sm" : "btn-secondary"}`} onClick={copy} disabled={!link}>
+      {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+      {copied ? "Copied" : "Copy link"}
+    </button>
   );
 }
 
@@ -176,29 +219,15 @@ export default function Interviews() {
   const [loading, setLoading] = useState(true);
   const [viewingId, setViewingId] = useState(null);
 
-  const [form, setForm] = useState({ candidate_id: "", candidate_name: "", candidate_notes: "", job_id: "", jd_text: "", cv_text: "", screening_id: "" });
+  const [form, setForm, resetForm] = useFormDraft(FORM_KEY, INITIAL_FORM);
   const [starting, setStarting] = useState(false);
   const [setupError, setSetupError] = useState("");
+  const [activeInterview, setActiveInterview] = useState(null);
+  const activeRef = useRef(null);
 
-  const [interview, setInterview] = useState(null);
-  const [stream, setStream] = useState(null);
-  const [mediaError, setMediaError] = useState("");
-  const [phase, setPhase] = useState("lobby"); // lobby | live | done
-  const [remaining, setRemaining] = useState(INTERVIEW_SECONDS);
-  const [qIndex, setQIndex] = useState(0);
-  const [answerDraft, setAnswerDraft] = useState("");
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const [savingAnswer, setSavingAnswer] = useState(false);
-  const [finishing, setFinishing] = useState(false);
-  const [report, setReport] = useState(null);
-  const [transcript, setTranscript] = useState([]);
-
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const recorderRef = useRef(null);
-  const chunksRef = useRef([]);
-  const mimeRef = useRef("");
+  useEffect(() => {
+    activeRef.current = activeInterview;
+  }, [activeInterview]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,58 +253,27 @@ export default function Interviews() {
     load();
   }, [load]);
 
-  // Attach camera preview and release devices when the session ends.
+  // Refresh the newest link card until the candidate finishes.
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
-    }
-  }, [stream, phase, interview]);
-
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    try { recorderRef.current?.state === "recording" && recorderRef.current.stop(); } catch (_) { /* noop */ }
-  }, []);
-
-  // 7-minute countdown while the interview is live.
-  useEffect(() => {
-    if (phase !== "live") return undefined;
-    const timer = window.setInterval(() => {
-      setRemaining((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          return 0;
+    if (!activeInterview?.id || activeInterview.status !== "in_progress") return undefined;
+    const timer = window.setInterval(async () => {
+      try {
+        const data = await apiFetch(`/api/interviews/${activeInterview.id}`);
+        if (data.interview) {
+          setActiveInterview((prev) => (prev?.id === data.interview.id ? { ...prev, ...data.interview } : prev));
+          setPast((items) => items.map((item) => (item.id === data.interview.id ? { ...item, ...data.interview } : item)));
         }
-        return prev - 1;
-      });
-    }, 1000);
+      } catch {
+        /* keep polling quietly */
+      }
+    }, 12000);
     return () => window.clearInterval(timer);
-  }, [phase]);
+  }, [activeInterview?.id, activeInterview?.status]);
 
   const candidateScreenings = useMemo(
     () => screenings.filter((item) => String(item.candidate_id) === String(form.candidate_id)),
     [screenings, form.candidate_id]
   );
-
-  const questions = interview?.questions || [];
-  const currentQuestion = questions[qIndex];
-
-  async function enableMedia() {
-    setMediaError("");
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMediaError("This browser does not support camera and microphone access. You can still type the candidate's answers manually.");
-      return;
-    }
-    try {
-      const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      streamRef.current = media;
-      setStream(media);
-    } catch (err) {
-      const message = err?.name === "NotAllowedError"
-        ? "Camera or microphone permission was denied. Allow both in the browser, or type answers manually."
-        : "Could not open the camera or microphone. Check that no other app is using them.";
-      setMediaError(message);
-    }
-  }
 
   async function startInterview(event) {
     event.preventDefault();
@@ -295,256 +293,197 @@ export default function Interviews() {
         screening_id: selectedScreening?.id,
       };
       if (selectedScreening) {
-        // Let the backend reuse the screened CV text through a direct lookup if needed.
         const detail = await apiFetch(`/api/screenings/${selectedScreening.id}`).catch(() => null);
         if (detail?.result?.extracted_text && !payload.cv_text) payload.cv_text = detail.result.extracted_text;
       }
       const data = await apiFetch("/api/interviews", { method: "POST", body: payload });
       const created = data.interview || {};
-      if (data.interview?.opening) created.opening = data.interview.opening;
-      else created.opening = `Hello ${created.candidate_name || "there"}, let's begin your interview.`;
-      setInterview(created);
-      setTranscript([]);
-      setReport(null);
-      setQIndex(0);
-      setAnswerDraft("");
-      setRemaining(INTERVIEW_SECONDS);
-      setPhase("lobby");
-      toast("Interview created. Enable camera and microphone to start.", "success", 4000);
+      setActiveInterview(created);
+      resetForm();
+      toast("Interview link ready. Copy it and send it to the candidate.", "success", 5000);
       load();
     } catch (err) {
-      setSetupError(err.message || "Could not start the interview.");
+      setSetupError(err.message || "Could not create the interview.");
     } finally {
       setStarting(false);
     }
   }
 
-  function beginLive() {
-    setPhase("live");
-    setRemaining(INTERVIEW_SECONDS);
-    setQIndex(0);
-    setAnswerDraft("");
-  }
-
-  function startRecording() {
-    if (!streamRef.current) {
-      toast("Enable the microphone first, or type the answer.", "info");
-      return;
-    }
-    const audioTracks = streamRef.current.getAudioTracks();
-    if (!audioTracks.length) {
-      toast("No microphone track found. Type the answer instead.", "error");
-      return;
-    }
-    try {
-      const audioStream = new MediaStream(audioTracks);
-      const mime = pickMime();
-      mimeRef.current = mime;
-      const recorder = mime ? new MediaRecorder(audioStream, { mimeType: mime }) : new MediaRecorder(audioStream);
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data?.size) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = async () => {
-        setRecording(false);
-        const type = mimeRef.current || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type });
-        if (!blob.size) {
-          toast("No audio was captured. Try again or type the answer.", "error");
-          return;
-        }
-        setTranscribing(true);
-        try {
-          const formData = new FormData();
-          formData.append("audio", blob, `answer.${extFor(type)}`);
-          const data = await apiFetch(`/api/interviews/${interview.id}/transcribe`, { method: "POST", formData });
-          setAnswerDraft((prev) => (prev ? `${prev} ${data.text}` : data.text));
-          toast("Answer transcribed. You can edit it before saving.", "success", 2500);
-        } catch (err) {
-          toast(`${err.message || "Transcription failed."} You can type the answer.`, "error", 6000);
-        } finally {
-          setTranscribing(false);
-        }
-      };
-      recorder.start();
-      recorderRef.current = recorder;
-      setRecording(true);
-    } catch (err) {
-      toast("Could not start recording. Type the answer instead.", "error");
-    }
-  }
-
-  function stopRecording() {
-    try {
-      if (recorderRef.current && recorderRef.current.state === "recording") recorderRef.current.stop();
-    } catch (_) { /* noop */ }
-  }
-
-  async function saveAnswer(goNext = true) {
-    const answer = answerDraft.trim();
-    if (!answer) {
-      toast("Record or type the candidate's answer first.", "info");
-      return false;
-    }
-    if (!currentQuestion) return false;
-    setSavingAnswer(true);
-    try {
-      const data = await apiFetch(`/api/interviews/${interview.id}/answers`, {
-        method: "POST",
-        body: { question_index: qIndex, question: currentQuestion.question, answer },
-      });
-      setTranscript(data.transcript || [...transcript, { question: currentQuestion.question, answer }]);
-      setAnswerDraft("");
-      if (goNext && qIndex < questions.length - 1) {
-        setQIndex(qIndex + 1);
-      } else if (goNext) {
-        toast("All questions answered. Finish to generate the report.", "success", 3500);
-      }
-      return true;
-    } catch (err) {
-      toast(err.message || "Could not save the answer.", "error");
-      return false;
-    } finally {
-      setSavingAnswer(false);
-    }
-  }
-
-  async function finishInterview() {
-    if (recording) stopRecording();
-    // Save any unsaved draft answer first.
-    if (answerDraft.trim() && currentQuestion) {
-      const saved = await saveAnswer(false);
-      if (!saved) return;
-    }
-    setFinishing(true);
-    try {
-      const data = await apiFetch(`/api/interviews/${interview.id}/complete`, {
-        method: "POST",
-        body: { duration_seconds: INTERVIEW_SECONDS - remaining },
-      });
-      setReport(data.result);
-      setPhase("done");
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setStream(null);
-      toast(data.stage_moved ? "Report ready. Candidate moved to Online Interview Cleared." : "Interview report ready.", "success", 5000);
-      load();
-    } catch (err) {
-      toast(err.message || "Could not generate the interview report.", "error");
-    } finally {
-      setFinishing(false);
-    }
-  }
-
-  function resetInterview() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    setStream(null);
-    setInterview(null);
-    setReport(null);
-    setTranscript([]);
-    setPhase("lobby");
-    setMediaError("");
-    setAnswerDraft("");
-  }
-
-  const timeLow = remaining <= 60;
-
   return (
     <div>
-      <div className="mb-6">
-        <span className="eyebrow">AI Interview Bot</span>
-        <h1 className="page-title">7-minute AI interview</h1>
-        <p className="mt-2 max-w-2xl text-sm text-neutral-400">
-          Pick a candidate and job. The bot asks questions based only on the job description and the candidate's CV, uses the camera and microphone, records answers as a transcript and generates an intelligence report with a weighted ACCEPTED / REJECTED decision.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow">AI Interview Bot</span>
+          <h1 className="page-title">AI video-call interview</h1>
+          <p className="mt-2 max-w-2xl text-sm text-neutral-400">
+            Create an interview and send the link to the candidate. The candidate joins a video call where the AI interviewer asks questions out loud from the job description and CV. Spoken answers become a saved transcript. Camera signals (eyes, lips, expressions) are analysed for cheating and confusion. The candidate never sees the question plan, timer or transcript. Everything is stored here for the recruiter.
+          </p>
+        </div>
+        <RefillButton onReset={resetForm} title="Clear the saved interview setup form and start from scratch" />
       </div>
 
-      {!interview ? (
-        <div className="grid items-start gap-6 xl:grid-cols-[0.95fr_1.05fr]">
-          <section className="card p-5 sm:p-6">
-            <div className="mb-4 flex items-center gap-2">
+      {activeInterview ? (
+        <section className="card mb-6 border-blue-500/40 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="eyebrow">Candidate link</span>
+              <h2 className="text-lg font-bold text-white">{activeInterview.candidate_name} · {activeInterview.role_title}</h2>
+              <p className="mt-1 text-xs text-neutral-400">
+                {activeInterview.status === "completed"
+                  ? "The candidate finished the interview. Open the report for the score, transcript and proctoring analysis."
+                  : "Send this private link to the candidate. They can open it on a phone or computer with camera and microphone. This page checks for completion automatically."}
+              </p>
+            </div>
+            <StatusBadge value={activeInterview.status === "completed" ? "Completed" : "Waiting for candidate"} type="plain" />
+          </div>
+          {activeInterview.candidate_token ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.03] px-3.5 py-2.5">
+                <Link2 className="h-4 w-4 flex-none text-blue-300" aria-hidden="true" />
+                <span className="truncate font-mono text-xs text-neutral-200">{candidateLink(activeInterview.candidate_token)}</span>
+              </div>
+              <CopyLinkButton token={activeInterview.candidate_token} toast={toast} />
+              <a
+                className="btn btn-primary"
+                href={candidateLink(activeInterview.candidate_token)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> Open candidate view
+              </a>
+            </div>
+          ) : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {activeInterview.status === "completed" ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setViewingId(activeInterview.id)}>
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View report
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  try {
+                    const data = await apiFetch(`/api/interviews/${activeInterview.id}`);
+                    if (data.interview) {
+                      setActiveInterview((prev) => ({ ...prev, ...data.interview }));
+                      setPast((items) => items.map((item) => (item.id === data.interview.id ? { ...item, ...data.interview } : item)));
+                      toast(data.interview.status === "completed" ? "Interview completed." : "Still waiting for the candidate.", "info", 2500);
+                    }
+                  } catch (err) {
+                    toast(err.message || "Could not refresh the interview.", "error");
+                  }
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Check status
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActiveInterview(null)}>Hide link card</button>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[0.95fr_1.05fr]">
+        <section className="card p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <Video className="h-4 w-4 text-blue-300" aria-hidden="true" />
               <h2 className="text-lg font-bold text-white">Set up an interview</h2>
             </div>
-            <form onSubmit={startInterview} className="space-y-4">
-              <div>
-                <label htmlFor="iv-candidate" className="label">Candidate from pipeline</label>
-                <select id="iv-candidate" className="input" value={form.candidate_id} onChange={(event) => setForm((prev) => ({ ...prev, candidate_id: event.target.value, screening_id: "" }))}>
-                  <option value="">Type the candidate details below instead</option>
-                  {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.full_name} · {candidate.stage}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="iv-candidate-name" className="label">Candidate name {form.candidate_id ? "(from selected candidate)" : "*"}</label>
-                <input
-                  id="iv-candidate-name"
-                  className="input"
-                  value={form.candidate_name}
-                  onChange={(event) => setForm((prev) => ({ ...prev, candidate_name: event.target.value }))}
-                  placeholder="e.g. Priya Sharma"
-                  maxLength={200}
-                  disabled={Boolean(form.candidate_id)}
-                />
-                {!form.candidate_id ? <p className="mt-1.5 text-xs text-neutral-500">Use this when the candidate is not in the pipeline. The interview is saved with the name you type.</p> : null}
-              </div>
-              <div>
-                <label htmlFor="iv-candidate-notes" className="label">Candidate notes / background (optional)</label>
-                <textarea
-                  id="iv-candidate-notes"
-                  rows={3}
-                  className="input min-h-[94px]"
-                  value={form.candidate_notes}
-                  onChange={(event) => setForm((prev) => ({ ...prev, candidate_notes: event.target.value }))}
-                  placeholder="Add textual details about the candidate: current role, key projects, strengths, areas to probe…"
-                  maxLength={6000}
-                />
-                <p className="mt-1.5 text-xs text-neutral-500">Notes are added to the candidate context for question generation. You can also use this instead of a CV when no candidate is selected.</p>
-              </div>
-              <div>
-                <label htmlFor="iv-job" className="label">Job *</label>
-                <select id="iv-job" className="input" value={form.job_id} onChange={(event) => setForm((prev) => ({ ...prev, job_id: event.target.value }))}>
-                  <option value="">Use a pasted job description</option>
-                  {jobs.map((job) => <option key={job.id} value={job.id}>{job.role_title} · {job.company_name}</option>)}
-                </select>
-              </div>
-              {!form.job_id ? (
-                <div className="space-y-2.5">
-                  <label htmlFor="iv-jd" className="label">Job description *</label>
-                  <textarea id="iv-jd" rows={5} className="input min-h-[120px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the job description here, or upload a JD file below…" maxLength={18000} />
-                  <TextFileUpload
-                    label="Upload job description file (optional)"
-                    help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the box above."
-                    maxChars={18000}
-                    onText={(text) => setForm((prev) => ({ ...prev, jd_text: text }))}
-                    disabled={starting}
-                  />
-                </div>
-              ) : null}
-              <div>
-                <label htmlFor="iv-cv" className="label">CV source</label>
-                <select id="iv-cv" className="input" value={form.screening_id} onChange={(event) => setForm((prev) => ({ ...prev, screening_id: event.target.value }))}>
-                  <option value="">Use the candidate's latest screened CV or profile</option>
-                  {candidateScreenings.map((item) => <option key={item.id} value={item.id}>Screened CV: {item.filename} · {Number(item.overall_score || 0).toFixed(0)}%</option>)}
-                </select>
-                <p className="mt-1.5 text-xs text-neutral-500">For best questions, screen the candidate's CV first with the same job.</p>
-              </div>
+            <RefillButton onReset={resetForm} title="Clear the saved interview setup form and start from scratch" />
+          </div>
+          <form onSubmit={startInterview} className="space-y-4">
+            <div>
+              <label htmlFor="iv-candidate" className="label">Candidate from pipeline</label>
+              <select id="iv-candidate" className="input" value={form.candidate_id} onChange={(event) => setForm((prev) => ({ ...prev, candidate_id: event.target.value, screening_id: "" }))}>
+                <option value="">Type the candidate details below instead</option>
+                {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.full_name} · {candidate.stage}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="iv-candidate-name" className="label">Candidate name {form.candidate_id ? "(from selected candidate)" : "*"}</label>
+              <input
+                id="iv-candidate-name"
+                className="input"
+                value={form.candidate_name}
+                onChange={(event) => setForm((prev) => ({ ...prev, candidate_name: event.target.value }))}
+                placeholder="e.g. Priya Sharma"
+                maxLength={200}
+                disabled={Boolean(form.candidate_id)}
+              />
+              {!form.candidate_id ? <p className="mt-1.5 text-xs text-neutral-500">Use this when the candidate is not in the pipeline. The interview is saved with the name you type.</p> : null}
+            </div>
+            <div>
+              <label htmlFor="iv-candidate-notes" className="label">Candidate notes / background (optional)</label>
+              <textarea
+                id="iv-candidate-notes"
+                rows={3}
+                className="input min-h-[94px]"
+                value={form.candidate_notes}
+                onChange={(event) => setForm((prev) => ({ ...prev, candidate_notes: event.target.value }))}
+                placeholder="Add textual details about the candidate: current role, key projects, strengths, areas to probe…"
+                maxLength={6000}
+              />
+              <p className="mt-1.5 text-xs text-neutral-500">Notes are added to the candidate context for question generation. You can also use this instead of a CV when no candidate is selected.</p>
+            </div>
+            <div>
+              <label htmlFor="iv-job" className="label">Job *</label>
+              <select id="iv-job" className="input" value={form.job_id} onChange={(event) => setForm((prev) => ({ ...prev, job_id: event.target.value }))}>
+                <option value="">Use a pasted job description</option>
+                {jobs.map((job) => <option key={job.id} value={job.id}>{job.role_title} · {job.company_name}</option>)}
+              </select>
+            </div>
+            {!form.job_id ? (
               <div className="space-y-2.5">
-                <label htmlFor="iv-cv-text" className="label">Paste or upload CV text (optional override)</label>
-                <textarea id="iv-cv-text" rows={4} className="input min-h-[100px]" value={form.cv_text} onChange={(event) => setForm((prev) => ({ ...prev, cv_text: event.target.value }))} placeholder="Leave blank to use the candidate profile or screened CV, or upload a CV file below." maxLength={28000} />
+                <label htmlFor="iv-jd" className="label">Job description *</label>
+                <textarea id="iv-jd" rows={5} className="input min-h-[120px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the job description here, or upload a JD file below…" maxLength={18000} />
                 <TextFileUpload
-                  label="Upload CV file (optional)"
-                  help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Works even when no pipeline candidate is selected."
-                  maxChars={28000}
-                  onText={(text) => setForm((prev) => ({ ...prev, cv_text: text }))}
+                  label="Upload job description file (optional)"
+                  help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the box above."
+                  maxChars={18000}
+                  onText={(text) => setForm((prev) => ({ ...prev, jd_text: text }))}
                   disabled={starting}
                 />
               </div>
-              {setupError ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{setupError}</div> : null}
-              <button type="submit" className="btn btn-primary" disabled={starting}>
-                {starting ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Generating questions from JD and CV…</> : <><Play className="h-4 w-4" aria-hidden="true" /> Generate interview questions</>}
-              </button>
-            </form>
+            ) : null}
+            <div>
+              <label htmlFor="iv-cv" className="label">CV source</label>
+              <select id="iv-cv" className="input" value={form.screening_id} onChange={(event) => setForm((prev) => ({ ...prev, screening_id: event.target.value }))}>
+                <option value="">Use the candidate's latest screened CV or profile</option>
+                {candidateScreenings.map((item) => <option key={item.id} value={item.id}>Screened CV: {item.filename} · {Number(item.overall_score || 0).toFixed(0)}%</option>)}
+              </select>
+              <p className="mt-1.5 text-xs text-neutral-500">For best questions, screen the candidate's CV first with the same job.</p>
+            </div>
+            <div className="space-y-2.5">
+              <label htmlFor="iv-cv-text" className="label">Paste or upload CV text (optional override)</label>
+              <textarea id="iv-cv-text" rows={4} className="input min-h-[100px]" value={form.cv_text} onChange={(event) => setForm((prev) => ({ ...prev, cv_text: event.target.value }))} placeholder="Leave blank to use the candidate profile or screened CV, or upload a CV file below." maxLength={28000} />
+              <TextFileUpload
+                label="Upload CV file (optional)"
+                help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Works even when no pipeline candidate is selected."
+                maxChars={28000}
+                onText={(text) => setForm((prev) => ({ ...prev, cv_text: text }))}
+                disabled={starting}
+              />
+            </div>
+            {setupError ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{setupError}</div> : null}
+            <button type="submit" className="btn btn-primary" disabled={starting}>
+              {starting ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Generating questions from JD and CV…</> : <><Play className="h-4 w-4" aria-hidden="true" /> Create interview &amp; get candidate link</>}
+            </button>
+          </form>
+        </section>
+
+        <div className="space-y-6">
+          <section className="card p-5 sm:p-6">
+            <span className="eyebrow">How the video interview runs</span>
+            <h2 className="mb-3 text-lg font-bold text-white">Like a real video call</h2>
+            <ul className="space-y-2.5 text-sm leading-relaxed text-neutral-300">
+              <li>• The candidate opens the private link. No login is needed.</li>
+              <li>• The AI interviewer speaks each question aloud, one at a time. The candidate answers out loud.</li>
+              <li>• Speech is transcribed and saved. If the candidate stays silent for long, the bot nudges them, then moves on.</li>
+              <li>• The candidate does not see the question plan, the timer or the transcript.</li>
+              <li>• The candidate's camera is analysed for eyes, lips, facial expressions, looking away, a second face and confusion signals.</li>
+              <li>• You get the weighted report, full transcript and proctoring analysis here after the call ends.</li>
+            </ul>
           </section>
 
           <section className="card overflow-hidden">
@@ -561,7 +500,7 @@ export default function Interviews() {
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <Video className="h-8 w-8 text-blue-300" aria-hidden="true" />
                 <h3 className="text-base font-bold text-white">No interviews yet</h3>
-                <p className="text-sm text-neutral-400">Create one on the left. Completed interviews show their score, decision and report.</p>
+                <p className="text-sm text-neutral-400">Create one on the left and share the link with the candidate.</p>
               </div>
             ) : (
               <ul className="divide-y divide-white/5">
@@ -570,12 +509,17 @@ export default function Interviews() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong className="text-sm text-white">{item.candidate_name}</strong>
-                        {item.status === "completed" && item.result?.decision ? <StatusBadge value={item.result.decision} type="recommendation" /> : <StatusBadge value={item.status === "completed" ? "Completed" : "In progress"} type="plain" />}
+                        {item.status === "completed" && item.result?.decision ? <StatusBadge value={item.result.decision} type="recommendation" /> : <StatusBadge value={item.status === "completed" ? "Completed" : "Waiting for candidate"} type="plain" />}
                       </div>
-                      <span className="mt-1 block truncate text-xs text-neutral-400">{item.role_title} · {formatDate(item.created_at, true)} · {mmss(item.duration_seconds || 0)}</span>
+                      <span className="mt-1 flex items-center gap-1.5 text-xs text-neutral-400">
+                        <Clock3 className="h-3 w-3" aria-hidden="true" /> {item.role_title} · {formatDate(item.created_at, true)} · {mmss(item.duration_seconds || 0)}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       {item.result?.weighted_score != null ? <strong className="font-display text-2xl text-white">{Number(item.result.weighted_score).toFixed(0)}%</strong> : null}
+                      {item.status !== "completed" && item.candidate_token ? (
+                        <CopyLinkButton token={item.candidate_token} toast={toast} compact />
+                      ) : null}
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewingId(item.id)}><Eye className="h-3.5 w-3.5" aria-hidden="true" /> View</button>
                     </div>
                   </li>
@@ -584,173 +528,7 @@ export default function Interviews() {
             )}
           </section>
         </div>
-      ) : null}
-
-      {interview && phase !== "done" ? (
-        <div className="grid items-start gap-6 xl:grid-cols-[1fr_1fr]">
-          <section className="card p-5 sm:p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="eyebrow">Live session</span>
-                <h2 className="text-lg font-bold text-white">{interview.candidate_name}</h2>
-                <p className="text-xs text-neutral-400">{interview.role_title}</p>
-              </div>
-              <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 font-mono text-lg font-bold ${phase === "live" ? (timeLow ? "border-white/40 bg-white/10 text-white" : "border-blue-400/40 bg-blue-600/15 text-blue-100") : "border-white/10 bg-white/[0.04] text-neutral-300"}`}>
-                <Clock3 className="h-4 w-4" aria-hidden="true" /> {mmss(remaining)}
-              </div>
-            </div>
-
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/60 aspect-video">
-              <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
-              {!stream ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                  <Camera className="h-8 w-8 text-neutral-500" aria-hidden="true" />
-                  <p className="max-w-xs text-sm text-neutral-300">Camera and microphone are off. Enable them so the bot can see and hear the candidate. Answers can also be typed manually.</p>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={enableMedia}><Camera className="h-3.5 w-3.5" aria-hidden="true" /> Enable camera &amp; microphone</button>
-                </div>
-              ) : null}
-            </div>
-            {mediaError ? (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-xs text-neutral-200" role="alert">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" /> {mediaError}
-              </div>
-            ) : null}
-
-            {phase === "lobby" ? (
-              <div className="mt-5 space-y-3">
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-neutral-300">
-                  <strong className="block text-white">Before you start</strong>
-                  <p className="mt-1 leading-relaxed">The interview lasts 7 minutes and has {questions.length} questions. The bot asks each question; the candidate answers out loud. Record each answer to get a live transcript. Speak clearly and keep answers under one minute each.</p>
-                </div>
-                <button type="button" className="btn btn-primary w-full" onClick={beginLive}>
-                  <Play className="h-4 w-4" aria-hidden="true" /> Start 7-minute interview
-                </button>
-                <button type="button" className="btn btn-ghost w-full" onClick={resetInterview}>Cancel interview</button>
-              </div>
-            ) : (
-              <div className="mt-5 space-y-4">
-                <div className="rounded-2xl border border-blue-500/35 bg-blue-600/10 p-4">
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-blue-200">
-                    <span>Question {qIndex + 1} of {questions.length}</span>
-                    <span>{currentQuestion?.focus || ""}</span>
-                  </div>
-                  <p className="text-lg font-semibold leading-snug text-white">{currentQuestion?.question}</p>
-                  {qIndex === 0 ? <p className="mt-3 text-sm italic text-blue-100">{interview.opening}</p> : null}
-                  {currentQuestion?.look_for ? <p className="mt-2.5 text-xs text-neutral-400"><strong className="text-neutral-300">Listen for:</strong> {currentQuestion.look_for}</p> : null}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {recording ? (
-                    <button type="button" className="btn btn-primary" onClick={stopRecording}>
-                      <Square className="h-4 w-4" aria-hidden="true" /> Stop recording &amp; transcribe
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-primary" onClick={startRecording} disabled={transcribing || finishing}>
-                      <Mic className="h-4 w-4" aria-hidden="true" /> {transcribing ? "Transcribing…" : "Record answer"}
-                    </button>
-                  )}
-                  {recording ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200"><span className="h-2 w-2 animate-pulse rounded-full bg-blue-400" aria-hidden="true" /> Recording…</span> : null}
-                  {transcribing ? <span className="inline-flex items-center gap-1.5 text-xs text-neutral-400"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Transcribing with Whisper…</span> : null}
-                </div>
-
-                <div>
-                  <label htmlFor="iv-answer" className="label">Answer transcript (editable)</label>
-                  <textarea id="iv-answer" rows={5} className="input min-h-[130px]" value={answerDraft} onChange={(event) => setAnswerDraft(event.target.value)} placeholder="Recorded speech appears here. You can also type or correct the candidate's answer." maxLength={8000} />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {qIndex < questions.length - 1 ? (
-                    <>
-                      <button type="button" className="btn btn-primary" onClick={() => saveAnswer(true)} disabled={savingAnswer || recording || transcribing || !answerDraft.trim()}>
-                        {savingAnswer ? "Saving…" : "Save answer & next question"} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => saveAnswer(true)} disabled={savingAnswer || recording || transcribing || !answerDraft.trim()}>
-                        Skip answer
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className="btn btn-primary" onClick={finishInterview} disabled={finishing || recording || transcribing}>
-                      {finishing ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Generating intelligence report…</> : <><CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Finish &amp; generate report</>}
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-neutral-500">
-                  <span>{transcript.length} answer(s) saved</span>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={finishInterview} disabled={finishing || recording || transcribing || !transcript.length}>
-                    {finishing ? "Finishing…" : <><PhoneOff className="h-3.5 w-3.5" aria-hidden="true" /> End interview &amp; analyse</>}
-                  </button>
-                </div>
-                {remaining === 0 ? (
-                  <div className="rounded-xl border border-blue-500/40 bg-blue-600/15 px-3.5 py-3 text-sm text-blue-100" role="status">
-                    Time is up. Click "Finish &amp; generate report" to score the interview.
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </section>
-
-          <section className="card p-5 sm:p-6">
-            <span className="eyebrow">Live transcript</span>
-            <h2 className="mb-3 text-lg font-bold text-white">Recorded answers</h2>
-            {transcript.length === 0 ? (
-              <p className="rounded-xl border border-white/10 bg-white/[0.025] px-4 py-5 text-sm text-neutral-400">No answers saved yet. Recorded answers appear here as text and are used for the final report.</p>
-            ) : (
-              <ol className="space-y-3">
-                {transcript.map((entry, index) => (
-                  <li key={index} className="rounded-xl border border-white/10 bg-white/[0.025] p-3.5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Q{index + 1}</p>
-                    <p className="mt-1 text-sm font-semibold text-neutral-100">{entry.question}</p>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-neutral-300">{entry.answer}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {interview.questions?.length ? (
-              <div className="mt-5 border-t border-white/10 pt-4">
-                <h3 className="mb-2 text-sm font-bold text-white">Question plan</h3>
-                <ol className="space-y-1.5 text-xs text-neutral-400">
-                  {interview.questions.map((q, index) => (
-                    <li key={q.id || index} className={index === qIndex && phase === "live" ? "font-semibold text-blue-200" : index < qIndex ? "text-neutral-500 line-through" : ""}>{index + 1}. {q.question}</li>
-                  ))}
-                </ol>
-              </div>
-            ) : null}
-          </section>
-        </div>
-      ) : null}
-
-      {interview && phase === "done" ? (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="eyebrow">AI Interview Intelligence</span>
-              <h2 className="font-display text-3xl text-white">{interview.candidate_name} · Interview report</h2>
-              <p className="text-sm text-neutral-400">{interview.role_title}</p>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" className="btn btn-secondary" onClick={resetInterview}><RefreshCw className="h-4 w-4" aria-hidden="true" /> New interview</button>
-            </div>
-          </div>
-          <section className="card p-5 sm:p-6">
-            <InterviewReport result={report || {}} />
-          </section>
-          {transcript.length ? (
-            <section className="card p-5 sm:p-6">
-              <h3 className="mb-3 text-lg font-bold text-white">Recorded transcript</h3>
-              <ol className="space-y-3">
-                {transcript.map((entry, index) => (
-                  <li key={index} className="rounded-xl border border-white/10 bg-white/[0.025] p-3.5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Q{index + 1}</p>
-                    <p className="mt-1 text-sm font-semibold text-neutral-100">{entry.question}</p>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-neutral-300">{entry.answer}</p>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
+      </div>
 
       {viewingId ? <PastInterviewModal id={viewingId} onClose={() => setViewingId(null)} /> : null}
     </div>

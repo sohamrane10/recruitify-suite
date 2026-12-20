@@ -11,6 +11,7 @@ from flask import Flask, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from blueprints.api import api_bp
+from blueprints.candidate_interview import candidate_bp
 from blueprints.auth import auth_bp
 from blueprints.jobs import jobs_bp
 from blueprints.pages import pages_bp
@@ -46,6 +47,7 @@ def create_app() -> Flask:
     app.register_blueprint(screening_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(studio_bp)
+    app.register_blueprint(candidate_bp)
 
     # ------------------------------------------------------------------
     # Template helpers

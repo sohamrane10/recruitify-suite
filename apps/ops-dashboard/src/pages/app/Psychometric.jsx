@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BrainCircuit, Eye, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { formatDate } from "../../utils/constants";
@@ -14,7 +16,7 @@ export default function Psychometric() {
   const [candidates, setCandidates] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ candidate_id: "", candidate_name: "", candidate_notes: "", job_id: "", role_title: "", jd_text: "" });
+  const [form, setForm, resetForm] = useFormDraft("psychometric-form", { candidate_id: "", candidate_name: "", candidate_notes: "", job_id: "", role_title: "", jd_text: "" });
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
 
@@ -61,6 +63,7 @@ export default function Psychometric() {
         },
       });
       toast("Tailored psychometric questionnaire ready.", "success", 3000);
+      resetForm();
       window.location.assign(`/app/psychometric/${data.assessment.id}`);
     } catch (err) {
       setError(err.message || "Could not generate the questionnaire.");
@@ -70,19 +73,25 @@ export default function Psychometric() {
 
   return (
     <div>
-      <div className="mb-6">
-        <span className="eyebrow">Psychometric Intelligence</span>
-        <h1 className="page-title">Tailored psychometric tests</h1>
-        <p className="mt-2 max-w-2xl text-sm text-neutral-400">
-          Dynamic questionnaires that measure cultural fit, cognitive thinking, critical thinking, communication, leadership and soft skills — then recommend the roles that suit the candidate best.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow">Psychometric Intelligence</span>
+          <h1 className="page-title">Tailored psychometric tests</h1>
+          <p className="mt-2 max-w-2xl text-sm text-neutral-400">
+            Dynamic questionnaires that measure cultural fit, cognitive thinking, critical thinking, communication, leadership and soft skills — then recommend the roles that suit the candidate best.
+          </p>
+        </div>
+        <RefillButton onReset={resetForm} title="Clear the saved psychometric form and start from scratch" />
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <section className="card p-5 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <BrainCircuit className="h-4 w-4 text-blue-300" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-white">New assessment</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BrainCircuit className="h-4 w-4 text-blue-300" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-white">New assessment</h2>
+            </div>
+            <RefillButton onReset={resetForm} />
           </div>
           <form onSubmit={generate} className="space-y-4">
             <div>

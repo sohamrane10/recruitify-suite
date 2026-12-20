@@ -13,9 +13,11 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { SCREENING_WEIGHT_LABELS, formatDate } from "../../utils/constants";
 
@@ -69,7 +71,7 @@ export default function ScreeningDetail() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [noteText, setNoteText] = useState("");
+  const [noteText, setNoteText, resetNote] = useFormDraft(`screening-note-${id}`, "");
   const [savingNote, setSavingNote] = useState(false);
 
   const load = useCallback(async () => {
@@ -96,7 +98,7 @@ export default function ScreeningDetail() {
     setSavingNote(true);
     try {
       await apiFetch(`/api/screenings/${id}/recruiter-notes`, { method: "POST", body: { note_text: text } });
-      setNoteText("");
+      resetNote();
       await load();
       toast("Recruiter note saved.", "success", 2000);
     } catch (err) {
@@ -168,7 +170,8 @@ export default function ScreeningDetail() {
             </div>
           ) : null}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <RefillButton onReset={resetNote} title="Clear the saved recruiter note on this page" />
           <div className="text-right">
             <strong className="block font-display text-5xl leading-none text-white">{Number(result.overall_score || 0).toFixed(1)}%</strong>
             <span className="text-[11px] uppercase tracking-wider text-neutral-500">Weighted match score</span>
@@ -303,8 +306,13 @@ export default function ScreeningDetail() {
       </div>
 
       <section className="card p-5 sm:p-6">
-        <span className="eyebrow">Internal recruiter notes</span>
-        <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-white"><ClipboardList className="h-4 w-4 text-blue-300" aria-hidden="true" /> Shared workspace</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="eyebrow">Internal recruiter notes</span>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-white"><ClipboardList className="h-4 w-4 text-blue-300" aria-hidden="true" /> Shared workspace</h2>
+          </div>
+          <RefillButton onReset={resetNote} title="Clear the saved recruiter note on this page" />
+        </div>
         <form onSubmit={addNote} className="mb-5 space-y-2.5">
           <label htmlFor="note-text" className="sr-only">Add a recruiter note</label>
           <textarea id="note-text" rows={2} className="input min-h-[78px]" maxLength={4000} value={noteText} onChange={(event) => setNoteText(event.target.value)} placeholder="Pin a note like: Direct communication style but lacks clarity." />

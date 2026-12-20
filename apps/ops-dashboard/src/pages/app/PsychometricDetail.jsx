@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BrainCircuit, CheckCircle2, LoaderCircle, Send } from "lucide-react";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
+import { removeDraft, useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { PSYCH_SCORE_LABELS, PSYCH_TYPE_LABELS, formatDate } from "../../utils/constants";
 
@@ -25,7 +27,7 @@ export default function PsychometricDetail() {
   const { id } = useParams();
   const { toast } = useToast();
   const [assessment, setAssessment] = useState(null);
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers, resetAnswers] = useFormDraft(`psychometric-answers-${id}`, {});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -86,6 +88,7 @@ export default function PsychometricDetail() {
         };
       });
       const data = await apiFetch(`/api/psychometric/${id}/submit`, { method: "POST", body: { responses } });
+      removeDraft(`psychometric-answers-${id}`);
       setAssessment((prev) => ({ ...prev, ...(data.assessment || {}), result: data.result, status: "completed" }));
       toast("Assessment analysed. Profile and role recommendations ready.", "success", 4000);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -127,7 +130,10 @@ export default function PsychometricDetail() {
             <span className="text-[11px] uppercase tracking-wider text-neutral-500">Overall profile score</span>
           </div>
         ) : (
-          <span className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-300">{answeredCount}/{questions.length} answered</span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-300">{answeredCount}/{questions.length} answered</span>
+            <RefillButton onReset={resetAnswers} title="Clear the saved answers and start this questionnaire from scratch" />
+          </div>
         )}
       </div>
 
@@ -226,8 +232,11 @@ export default function PsychometricDetail() {
               <h2 className="text-lg font-bold text-white">{questions.length} tailored questions</h2>
               <p className="mt-1 text-sm text-neutral-400">The candidate answers each question. Choose the closest option, or type the answer for open questions.</p>
             </div>
-            <div className="h-2 w-40 overflow-hidden rounded-full bg-white/[0.06]">
-              <div className="h-full rounded-full bg-blue-500" style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="h-2 w-40 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-full rounded-full bg-blue-500" style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
+              </div>
+              <RefillButton onReset={resetAnswers} title="Clear the saved answers and start this questionnaire from scratch" />
             </div>
           </div>
 

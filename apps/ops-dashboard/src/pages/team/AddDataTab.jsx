@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { AlertTriangle, Building2, ShieldAlert, UserPlus } from "lucide-react";
 import CvAutoFillDropzone from "../../components/CvAutoFillDropzone";
+import RefillButton from "../../components/RefillButton";
 import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { getErrorMessage, supabase } from "../../lib/supabase";
 import { canApprove } from "../../utils/constants";
 import { validateCandidate, validateClient } from "../../utils/validators";
@@ -67,15 +69,27 @@ export default function AddDataTab({ onDataChanged }) {
   const { toast } = useToast();
   const canManageClients = canApprove(role);
 
-  const [candidate, setCandidate] = useState(EMPTY_CANDIDATE);
+  const [candidate, setCandidate, resetCandidateDraft] = useFormDraft("team-candidate-form", EMPTY_CANDIDATE);
   const [candidateErrors, setCandidateErrors] = useState({});
   const [candidateSaving, setCandidateSaving] = useState(false);
   const [autofilled, setAutofilled] = useState(false);
   const [autofillLog, setAutofillLog] = useState(null);
 
-  const [client, setClient] = useState(EMPTY_CLIENT);
+  const [client, setClient, resetClientDraft] = useFormDraft("team-client-form", EMPTY_CLIENT);
   const [clientErrors, setClientErrors] = useState({});
   const [clientSaving, setClientSaving] = useState(false);
+
+  function resetCandidateForm() {
+    resetCandidateDraft();
+    setCandidateErrors({});
+    setAutofilled(false);
+    setAutofillLog(null);
+  }
+
+  function resetClientForm() {
+    resetClientDraft();
+    setClientErrors({});
+  }
 
   function updateCandidate(event) {
     const { name, type, checked, value } = event.target;
@@ -174,10 +188,7 @@ export default function AddDataTab({ onDataChanged }) {
         toast(`${created.full_name} added to the pipeline at Yet to be Contacted.`, "success");
       }
 
-      setCandidate(EMPTY_CANDIDATE);
-      setCandidateErrors({});
-      setAutofilled(false);
-      setAutofillLog(null);
+      resetCandidateForm();
       onDataChanged?.();
     } catch (err) {
       toast(getErrorMessage(err, "Could not add the candidate."), "error");
@@ -227,8 +238,7 @@ export default function AddDataTab({ onDataChanged }) {
         toast(`${payload.company_name} added to the Pending BD pipeline.`, "success");
       }
 
-      setClient(EMPTY_CLIENT);
-      setClientErrors({});
+      resetClientForm();
       onDataChanged?.();
     } catch (err) {
       toast(getErrorMessage(err, "Could not add the client."), "error");
@@ -249,9 +259,12 @@ export default function AddDataTab({ onDataChanged }) {
             <h2 id="add-candidate-heading" className="text-xl font-bold text-white">Add candidate</h2>
             <p className="mt-1 text-sm text-slate-400">Drop a resume to auto-fill, then check every field before saving.</p>
           </div>
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl border border-violet-400/30 bg-violet-500/15 text-violet-200">
-            <UserPlus className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <div className="flex flex-none flex-col items-end gap-2">
+            <RefillButton onReset={resetCandidateForm} title="Clear the saved candidate form and start from scratch" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/30 bg-violet-500/15 text-violet-200">
+              <UserPlus className="h-5 w-5" aria-hidden="true" />
+            </span>
+          </div>
         </div>
 
         <CvAutoFillDropzone
@@ -371,9 +384,12 @@ export default function AddDataTab({ onDataChanged }) {
             <h2 id="add-client-heading" className="text-xl font-bold text-white">Add client</h2>
             <p className="mt-1 text-sm text-slate-400">Active clients can receive sourced candidates. Pending clients wait in the BD pipeline.</p>
           </div>
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/15 text-emerald-200">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <div className="flex flex-none flex-col items-end gap-2">
+            <RefillButton onReset={resetClientForm} title="Clear the saved client form and start from scratch" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/15 text-emerald-200">
+              <Building2 className="h-5 w-5" aria-hidden="true" />
+            </span>
+          </div>
         </div>
 
         {!canManageClients ? (

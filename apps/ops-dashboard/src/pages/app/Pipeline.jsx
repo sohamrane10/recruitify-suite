@@ -14,9 +14,11 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import Modal from "../../components/Modal";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { getErrorMessage, supabase } from "../../lib/supabase";
 import { PIPELINE_STAGES, STAGES, STAGE_HELP, formatDate } from "../../utils/constants";
@@ -53,7 +55,7 @@ function MoveModal({ candidate, clients, pipeline, stages, onClose, onMoved }) {
   const { toast } = useToast();
   const [toStage, setToStage] = useState(candidate.stage);
   const [clientId, setClientId] = useState(candidate.assigned_client_id ? String(candidate.assigned_client_id) : "");
-  const [comment, setComment] = useState("");
+  const [comment, setComment, resetComment] = useFormDraft(`pipeline-move-note-${candidate.id}`, "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -107,6 +109,7 @@ function MoveModal({ candidate, clients, pipeline, stages, onClose, onMoved }) {
           : `${candidate.full_name} moved to ${toStage}.`,
         "success"
       );
+      resetComment();
       onMoved();
       onClose();
     } catch (err) {
@@ -162,7 +165,10 @@ function MoveModal({ candidate, clients, pipeline, stages, onClose, onMoved }) {
           <p className="mt-1.5 text-xs text-neutral-500">Stages with "Offer" in the name reserve one vacant position from the assigned client.</p>
         </div>
         <div>
-          <label htmlFor="move-comment" className="label">Note for stage history</label>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="move-comment" className="label mb-0">Note for stage history</label>
+            <RefillButton onReset={resetComment} title="Clear the saved stage note and start from scratch" />
+          </div>
           <textarea
             id="move-comment"
             rows={3}
@@ -237,14 +243,21 @@ function HistoryModal({ candidate, onClose }) {
 function PipelineFormModal({ pipeline, onClose, onSaved }) {
   const { toast } = useToast();
   const editing = Boolean(pipeline?.id);
-  const [orgName, setOrgName] = useState(pipeline?.org_name || "");
-  const [name, setName] = useState(pipeline?.name || "Hiring pipeline");
-  const [description, setDescription] = useState(pipeline?.description || "");
-  const [stages, setStages] = useState(() =>
-    pipeline?.stages?.length
+  const draftKey = `pipeline-form-${pipeline?.id || "new"}`;
+  const [draft, setDraft, resetDraft] = useFormDraft(draftKey, {
+    orgName: pipeline?.org_name || "",
+    name: pipeline?.name || "Hiring pipeline",
+    description: pipeline?.description || "",
+    stages: pipeline?.stages?.length
       ? pipeline.stages.map((stage) => ({ name: stage.name || "", help: stage.help || "" }))
-      : DEFAULT_TEMPLATE_STAGES.map((stage) => ({ ...stage }))
-  );
+      : DEFAULT_TEMPLATE_STAGES.map((stage) => ({ ...stage })),
+  });
+  const { orgName, name, description, stages } = draft;
+  const setOrgName = (value) => setDraft((prev) => ({ ...prev, orgName: value }));
+  const setName = (value) => setDraft((prev) => ({ ...prev, name: value }));
+  const setDescription = (value) => setDraft((prev) => ({ ...prev, description: value }));
+  const setStages = (updater) =>
+    setDraft((prev) => ({ ...prev, stages: typeof updater === "function" ? updater(prev.stages) : updater }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -309,6 +322,7 @@ function PipelineFormModal({ pipeline, onClose, onSaved }) {
         ? await apiFetch(`/api/pipelines/${pipeline.id}`, { method: "PATCH", body })
         : await apiFetch("/api/pipelines", { method: "POST", body });
       toast(editing ? "Pipeline stages updated." : "Custom pipeline created.", "success", 3000);
+      resetDraft();
       onSaved(data.pipeline);
       onClose();
     } catch (err) {
@@ -335,6 +349,9 @@ function PipelineFormModal({ pipeline, onClose, onSaved }) {
       }
     >
       <form id="pipeline-form" onSubmit={submit} className="space-y-4">
+        <div className="flex justify-end">
+          <RefillButton onReset={resetDraft} title="Clear the saved pipeline details and start from scratch" />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="pipe-org" className="label">Organisation *</label>
@@ -671,6 +688,23 @@ export default function Pipeline() {
     [pipelines]
   );
 
+  function clearSavedPipelineDrafts() {
+    try {
+      const prefix = "recruitify-draft:";
+      const keys = [];
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index);
+        if (key && key.startsWith(prefix) && (key.includes("pipeline-form-") || key.includes("pipeline-move-note-"))) {
+          keys.push(key);
+        }
+      }
+      keys.forEach((key) => window.localStorage.removeItem(key));
+    } catch {
+      /* ignore storage errors */
+    }
+    toast("Saved pipeline form details cleared. Open a form to start fresh.", "success", 3000);
+  }
+
   async function handleDeletePipeline() {
     if (!selectedPipeline) return;
     const ok = window.confirm(`Delete the custom pipeline "${selectedPipeline.org_name} — ${selectedPipeline.name}"?`);
@@ -698,9 +732,12 @@ export default function Pipeline() {
             Track each candidate through the default stages, or create a custom pipeline with your own stages for any organisation.
           </p>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={() => { load(true); toast("Pipeline refreshed.", "success", 2000); }} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" /> Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <RefillButton onReset={clearSavedPipelineDrafts} title="Clear saved pipeline form details and start from scratch" />
+          <button type="button" className="btn btn-secondary" onClick={() => { load(true); toast("Pipeline refreshed.", "success", 2000); }} disabled={loading}>
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" /> Refresh
+          </button>
+        </div>
       </div>
 
       <section className="card mb-5 p-4 sm:p-5">

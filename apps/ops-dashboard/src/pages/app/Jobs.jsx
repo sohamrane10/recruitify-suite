@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { BriefcaseBusiness, Eye, LoaderCircle, Plus, Sparkles } from "lucide-react";
 import Modal from "../../components/Modal";
+import RefillButton from "../../components/RefillButton";
 import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { formatDate } from "../../utils/constants";
 
@@ -51,7 +53,7 @@ export default function Jobs() {
   const { toast } = useToast();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm, resetForm] = useFormDraft("jobs-form", EMPTY);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState(null);
@@ -88,7 +90,7 @@ export default function Jobs() {
     try {
       const data = await apiFetch("/api/jobs", { method: "POST", body: form });
       toast(data.notice || "Job created.", "success", 5000);
-      setForm(EMPTY);
+      resetForm();
       setViewing(data.job);
       await load();
     } catch (err) {
@@ -100,19 +102,25 @@ export default function Jobs() {
 
   return (
     <div>
-      <div className="mb-6">
-        <span className="eyebrow">Job Architect</span>
-        <h1 className="page-title">Create a job in one pass</h1>
-        <p className="mt-2 max-w-2xl text-sm text-neutral-400">
-          Enter the mandate and AI generates a ready-to-publish job description, a candidate outreach email and a LinkedIn post. All jobs feed CV screening and AI interviews.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow">Job Architect</span>
+          <h1 className="page-title">Create a job in one pass</h1>
+          <p className="mt-2 max-w-2xl text-sm text-neutral-400">
+            Enter the mandate and AI generates a ready-to-publish job description, a candidate outreach email and a LinkedIn post. All jobs feed CV screening and AI interviews.
+          </p>
+        </div>
+        <RefillButton onReset={resetForm} title="Clear the saved job form and start from scratch" />
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <section className="card p-5 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-blue-300" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-white">New mandate</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-blue-300" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-white">New mandate</h2>
+            </div>
+            <RefillButton onReset={resetForm} />
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">

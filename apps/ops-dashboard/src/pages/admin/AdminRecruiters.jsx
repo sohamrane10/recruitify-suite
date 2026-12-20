@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, RefreshCw, ShieldCheck, UserPlus, UserRoundCog, UsersRound } from "lucide-react";
 import Modal from "../../components/Modal";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { createTempAuthClient, getErrorMessage, supabase } from "../../lib/supabase";
 import { formatDate, ROLE_LABELS } from "../../utils/constants";
 import { validateStaff } from "../../utils/validators";
 
-const EMPTY_FORM = { role: "recruiter", full_name: "", email: "", password: "" };
+const EMPTY_STAFF_DRAFT = { role: "recruiter", full_name: "", email: "" };
 
 export default function AdminRecruiters() {
   const { toast } = useToast();
@@ -16,7 +18,8 @@ export default function AdminRecruiters() {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm, resetForm] = useFormDraft("admin-staff-form", EMPTY_STAFF_DRAFT);
+  const [password, setPassword] = useState("");
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [toggleTarget, setToggleTarget] = useState(null);
@@ -49,15 +52,20 @@ export default function AdminRecruiters() {
   }, [load, reloadKey]);
 
   function openCreate() {
-    setForm(EMPTY_FORM);
     setFormErrors({});
     setCreateOpen(true);
+  }
+
+  function resetStaffForm() {
+    resetForm();
+    setPassword("");
+    setFormErrors({});
   }
 
   async function handleCreate(event) {
     event.preventDefault();
     setFormErrors({});
-    const check = validateStaff(form);
+    const check = validateStaff({ ...form, password });
     if (!check.valid) {
       setFormErrors(check.errors);
       return;
@@ -74,7 +82,7 @@ export default function AdminRecruiters() {
       const authClient = createTempAuthClient();
       const { data: signUpData, error: signUpError } = await authClient.auth.signUp({
         email,
-        password: form.password,
+        password,
         options: { data: { full_name: fullName } },
       });
       if (signUpError) throw new Error(getErrorMessage(signUpError, "Could not create the Auth user."));
@@ -103,7 +111,7 @@ export default function AdminRecruiters() {
         6500
       );
       setCreateOpen(false);
-      setForm(EMPTY_FORM);
+      resetStaffForm();
       await load(true);
     } catch (err) {
       setFormErrors({ form: getErrorMessage(err, "Could not create the staff member.") });
@@ -141,6 +149,7 @@ export default function AdminRecruiters() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
+          <RefillButton onReset={resetStaffForm} title="Clear the saved staff form and start from scratch" />
           <button type="button" className="btn btn-secondary" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" /> Refresh
           </button>
@@ -243,6 +252,9 @@ export default function AdminRecruiters() {
           }
         >
           <form id="create-staff-form" onSubmit={handleCreate} className="space-y-4" noValidate>
+            <div className="flex justify-end">
+              <RefillButton onReset={resetStaffForm} title="Clear the saved staff details and start from scratch" />
+            </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <label className="check-card">
                 <input type="radio" name="staff-role" value="recruiter" checked={form.role === "recruiter"} onChange={() => setForm((prev) => ({ ...prev, role: "recruiter" }))} />
@@ -273,7 +285,7 @@ export default function AdminRecruiters() {
             </div>
             <div>
               <label htmlFor="staff-password" className="label">Temporary password</label>
-              <input id="staff-password" type="text" className="input font-mono text-xs" value={form.password} onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))} placeholder="At least 8 characters, with a letter and a number" autoComplete="new-password" disabled={submitting} />
+              <input id="staff-password" type="text" className="input font-mono text-xs" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters, with a letter and a number" autoComplete="new-password" disabled={submitting} />
               {formErrors.password ? <span className="field-error">{formErrors.password}</span> : null}
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                 The password goes only to Supabase Auth. It is never stored in the application database. Share it with the staff member through a secure channel and ask them to change it after first sign-in.

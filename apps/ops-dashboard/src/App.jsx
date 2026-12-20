@@ -24,6 +24,7 @@ import Interviews from "./pages/app/Interviews";
 import Psychometric from "./pages/app/Psychometric";
 import PsychometricDetail from "./pages/app/PsychometricDetail";
 import Settings from "./pages/app/Settings";
+import CandidateInterview from "./pages/app/CandidateInterview";
 import { ROLE_HOME } from "./utils/constants";
 
 function HomeRedirect() {
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/login/master" element={<MasterLogin />} />
         <Route path="/login/manager" element={<ManagerLogin />} />
         <Route path="/login/recruiter" element={<RecruiterLogin />} />
+        <Route path="/interview/:token" element={<CandidateInterview />} />
 
         <Route
           path="/app"

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, FileText, LoaderCircle, ScanSearch, UploadCloud } from "lucide-react";
+import RefillButton from "../../components/RefillButton";
 import StatusBadge from "../../components/StatusBadge";
 import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
+import { useFormDraft } from "../../hooks/useFormDraft";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { formatDate } from "../../utils/constants";
@@ -14,9 +16,11 @@ export default function Screening() {
   const [jobs, setJobs] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [screenings, setScreenings] = useState([]);
-  const [jobId, setJobId] = useState("");
-  const [jdText, setJdText] = useState("");
-  const [candidateId, setCandidateId] = useState("");
+  const [draft, setDraft, resetDraft] = useFormDraft("screening-form", { jobId: "", jdText: "", candidateId: "" });
+  const { jobId, jdText, candidateId } = draft;
+  const setJobId = (value) => setDraft((prev) => ({ ...prev, jobId: value }));
+  const setJdText = (value) => setDraft((prev) => ({ ...prev, jdText: value }));
+  const setCandidateId = (value) => setDraft((prev) => ({ ...prev, candidateId: value }));
   const [files, setFiles] = useState([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -69,6 +73,7 @@ export default function Screening() {
       }
       const top = [...(data.screenings || [])].sort((a, b) => Number(b.overall_score || 0) - Number(a.overall_score || 0))[0];
       setFiles([]);
+      resetDraft();
       await load();
       if (top?.id) navigate(`/app/screening/${top.id}`);
     } catch (err) {
@@ -80,19 +85,25 @@ export default function Screening() {
 
   return (
     <div>
-      <div className="mb-6">
-        <span className="eyebrow">CV Screening · Decision Engine</span>
-        <h1 className="page-title">Screen CVs against a job</h1>
-        <p className="mt-2 max-w-2xl text-sm text-neutral-400">
-          Upload one or many CVs. Each gets a weighted ACCEPTED / REJECTED decision, match reasoning, requirement saturation, skill gap buckets, an Interview Architect script and recruiter notes.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow">CV Screening · Decision Engine</span>
+          <h1 className="page-title">Screen CVs against a job</h1>
+          <p className="mt-2 max-w-2xl text-sm text-neutral-400">
+            Upload one or many CVs. Each gets a weighted ACCEPTED / REJECTED decision, match reasoning, requirement saturation, skill gap buckets, an Interview Architect script and recruiter notes.
+          </p>
+        </div>
+        <RefillButton onReset={resetDraft} title="Clear the saved screening form and start from scratch" />
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <section className="card p-5 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <ScanSearch className="h-4 w-4 text-blue-300" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-white">New screening</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ScanSearch className="h-4 w-4 text-blue-300" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-white">New screening</h2>
+            </div>
+            <RefillButton onReset={resetDraft} />
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div>
