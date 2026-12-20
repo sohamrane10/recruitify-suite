@@ -1,11 +1,17 @@
 const STAGE_STYLES = {
+  "Yet to be Contacted": "border-slate-400/30 bg-slate-500/15 text-slate-200",
+  Screening: "border-sky-400/35 bg-sky-500/15 text-sky-200",
+  "Online Interview Scheduled": "border-blue-400/35 bg-blue-500/15 text-blue-200",
+  "Online Interview Cleared": "border-violet-400/40 bg-violet-500/15 text-violet-200",
+  "In-Person Interview": "border-amber-400/35 bg-amber-500/15 text-amber-200",
+  "Shortlisted For Further Rounds": "border-cyan-400/35 bg-cyan-500/15 text-cyan-200",
+  "Offer Stage": "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+  Rejected: "border-rose-400/35 bg-rose-500/15 text-rose-200",
+  "Rejected by Client": "border-rose-400/35 bg-rose-500/15 text-rose-200",
   "Pending Review": "border-slate-400/30 bg-slate-500/15 text-slate-200",
   Sourced: "border-sky-400/35 bg-sky-500/15 text-sky-200",
   "Internal Shortlist": "border-violet-400/40 bg-violet-500/15 text-violet-200",
   "Client Shortlist 1": "border-amber-400/35 bg-amber-500/15 text-amber-200",
-  "Offer Stage": "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
-  Rejected: "border-rose-400/35 bg-rose-500/15 text-rose-200",
-  "Rejected by Client": "border-rose-400/35 bg-rose-500/15 text-rose-200",
 };
 
 const CATEGORY_STYLES = {
@@ -18,6 +24,10 @@ const CATEGORY_STYLES = {
 const RECOMMENDATION_STYLES = {
   ACCEPTED: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
   REJECTED: "border-rose-400/35 bg-rose-500/15 text-rose-200",
+  Low: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+  Balanced: "border-sky-400/35 bg-sky-500/15 text-sky-200",
+  Elevated: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+  High: "border-rose-400/35 bg-rose-500/15 text-rose-200",
 };
 
 const CLIENT_STYLES = {
@@ -33,10 +43,12 @@ const ROLE_STYLES = {
 };
 
 const DOT_STYLES = {
-  "Pending Review": "bg-slate-400",
-  Sourced: "bg-sky-400",
-  "Internal Shortlist": "bg-violet-400",
-  "Client Shortlist 1": "bg-amber-400",
+  "Yet to be Contacted": "bg-slate-400",
+  Screening: "bg-sky-400",
+  "Online Interview Scheduled": "bg-blue-400",
+  "Online Interview Cleared": "bg-violet-400",
+  "In-Person Interview": "bg-amber-400",
+  "Shortlisted For Further Rounds": "bg-cyan-400",
   "Offer Stage": "bg-emerald-400",
   Rejected: "bg-rose-400",
   "Rejected by Client": "bg-rose-400",

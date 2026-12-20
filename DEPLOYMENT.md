@@ -1,129 +1,56 @@
-# Recruitify deployment guide
+# Recruitify deployment — one web app
 
-Three parts, three targets:
+Recruitify runs as **one web app with one URL**:
 
-| Part | Folder | Host |
-| --- | --- | --- |
-| Ops Dashboard (React + Vite) | `apps/ops-dashboard` | Vercel (static site) |
-| AI Platform (Flask + gunicorn) | `services/ai-platform` | Render (web service) |
-| AI Assistant (Node + Express) | `services/ai-assistant` | Render (web service) |
-| Database + Auth | `supabase/` | Supabase |
+| Piece | Host | Folder | URL |
+| --- | --- | --- | --- |
+| Web app (React SPA + `/api/*` proxy) | Vercel | `apps/ops-dashboard` | https://recruitify-suite.vercel.app |
+| Backend JSON API | Render (Python, gunicorn) | `services/ai-platform` | https://recruitify-ai-platform-oq7b.onrender.com |
 
-Never put secrets in Vercel `VITE_*` variables. Only the Supabase anon key and public URLs go there.
+Vercel rewrites `/api/:path*` to the Render backend, so the browser only talks to the Vercel origin. The old standalone assistant service and its Render service are retired; the guide chatbot is `POST /api/assistant/chat` on the same backend.
 
----
+## 1. Database (Supabase project `crqxtayvacbkvuyrunoz`)
 
-## Step 1: Supabase (database, auth, first master)
+Run migrations in order in the Supabase SQL editor, or apply them with the pooler connection:
 
-Create a project at supabase.com, then open **SQL Editor** and run these three files in order. Copy the full file content into a new query and press Run:
+1. `supabase/migrations/001_init_schema.sql`
+2. `supabase/migrations/002_rpc_functions.sql`
+3. `supabase/migrations/003_rls_policies.sql`
+4. `supabase/migrations/004_pipeline_studio.sql`
 
-1. `supabase/migrations/001_init_schema.sql` - tables, checks, indexes, updated_at triggers
-2. `supabase/migrations/002_rpc_functions.sql` - `advance_to_offer_stage` and `promote_pending_client`
-3. `supabase/migrations/003_rls_policies.sql` - `current_staff_role`, row level security, grants
+Migration 004 adds the expanded pipeline stages (`Yet to be Contacted`, `Screening`, `Online Interview Scheduled`, `Online Interview Cleared`, `In-Person Interview`, `Shortlisted For Further Rounds`, `Offer Stage`, `Rejected`, `Rejected by Client`), the `move_candidate_stage` RPC, the `interviews` and `psychometric_assessments` tables, `screening_results.candidate_id`, and supporting RLS policies.
 
-All three are idempotent. Do not run `supabase/seed.example.sql` on production.
+The first master is created in Supabase Auth and linked in `public.authorized_masters` (see README section 2).
 
-Then create the first master account:
+## 2. Backend on Render
 
-1. **Authentication → Users → Add user**: enter email and password. Tick "Auto Confirm User" so the user can sign in at once.
-2. Copy the new user's UUID.
-3. Run this in the SQL Editor:
+Blueprint: `render.yaml` (one service, `recruitify-ai-platform`).
 
-```sql
-insert into public.authorized_masters (auth_user_id, email, full_name)
-values ('<auth-user-uuid>', '<master-email>', 'Master Admin')
-on conflict (email) do nothing;
-```
+Environment variables:
 
-Note the project values from **Project Settings → API**:
+- `FLASK_ENV=production`, `SECRET_KEY` (32+ chars), `COOKIE_SECURE=true`
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable key), `SUPABASE_SERVICE_ROLE_KEY`
+- `GROQ_API_KEY` (chat, screening, interview questions/evaluation, psychometrics, Whisper transcription)
+- `GROQ_MODEL_DEEP=openai/gpt-oss-120b`, `GROQ_MODEL_FAST=openai/gpt-oss-20b`, `GROQ_MODEL_VISION=qwen/qwen3.8-27b`, `GROQ_MODEL_TRANSCRIBE=whisper-large-v3-turbo`
+- `PERPLEXITY_API_KEY` (optional, live company research)
+- `OPS_DASHBOARD_ORIGIN=https://recruitify-suite.vercel.app`
 
-- Project URL (`https://xxxx.supabase.co`) -> `SUPABASE_URL` and `VITE_SUPABASE_URL`
-- `anon` / publishable key -> `SUPABASE_ANON_KEY` and `VITE_SUPABASE_ANON_KEY`
-- `service_role` key -> `SUPABASE_SERVICE_ROLE_KEY` (server only)
+Health check: `GET /health`.
 
-In **Authentication → URL Configuration**, add your Vercel dashboard URL to Site URL / Redirect URLs if you use email confirmation.
+## 3. Web app on Vercel
 
----
+- Project root: `apps/ops-dashboard`
+- Build: `npm run build`, output `dist`
+- `vercel.json` rewrites `/api/:path*` to the Render backend and then falls back to `/index.html` for SPA routes.
+- Browser env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key only), `VITE_BRAND_NAME`. Never put server secrets in `VITE_*`.
 
-## Step 2: AI Platform on Render
+## 4. Post-deploy checks
 
-The repo has a `render.yaml` blueprint at the root. In Render: **New → Blueprint**, pick this GitHub repo, and apply it. It creates two services: `recruitify-ai-platform` and `recruitify-ai-assistant`.
-
-For `recruitify-ai-platform`, fill these secrets in the Render dashboard:
-
-| Variable | Value |
-| --- | --- |
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_ANON_KEY` | Supabase anon key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key |
-| `GROQ_API_KEY` | Groq API key |
-| `PERPLEXITY_API_KEY` | optional; leave empty to skip live company research |
-| `OPS_DASHBOARD_ORIGIN` | your Vercel URL, for example `https://recruitify-suite.vercel.app` |
-
-`SECRET_KEY` and `INTERNAL_API_TOKEN` are generated by the blueprint. `FLASK_ENV=production`, `COOKIE_SECURE=true` and the Groq model names are preset.
-
-Manual setup instead of the blueprint:
-
-- Runtime: Python 3.12
-- Root directory: `services/ai-platform`
-- Build command: `pip install -r requirements.txt`
-- Start command: `gunicorn -c gunicorn.conf.py server:app`
-- Health check path: `/health`
-
-When it is live, open `https://<platform-host>/health`. It should return `status: ok` with `ai_configured: true` and `supabase_configured: true`. Staff sign in at `https://<platform-host>/login` with the Supabase master account.
-
----
-
-## Step 3: AI Assistant on Render
-
-Fill these secrets on `recruitify-ai-assistant`:
-
-| Variable | Value |
-| --- | --- |
-| `GROQ_API_KEY` | Groq API key |
-| `CORS_ALLOWED_ORIGINS` | comma-separated origins allowed to call the assistant from another site, for example `https://recruitify-suite.vercel.app,https://recruitify-ai-platform.onrender.com,https://recruitify-ai-assistant.onrender.com` |
-
-Manual settings: runtime Node 22, root directory `services/ai-assistant`, build command `npm ci --omit=dev`, start command `npm start`, health check `/health`.
-
-The assistant puts its floating chat widget on its own page. Open `https://<assistant-host>/` for the widget, `?mode=full` for a full-page chat, or `?embed=1` to use it inside an iframe.
-
-Optional: copy `knowledge/policies.example.md` to `knowledge/policies.md`, fill in real policies and contacts, and redeploy. Environment overrides for contact tokens: `GENERAL_HIRING_LINES`, `GENERAL_HR_EMAIL`, `BUSINESS_HEAD_CONTACTS`, `STANDARD_FEE_BAND`.
-
-Render free services sleep after idle time. The first request may take up to a minute.
-
----
-
-## Step 4: Ops Dashboard on Vercel
-
-1. In Vercel: **Add New → Project**, import `sohamrane10/recruitify-suite`.
-2. Set **Root Directory** to `apps/ops-dashboard`. Vercel reads `apps/ops-dashboard/vercel.json` for the build command, output folder (`dist`) and single-page-app rewrites.
-3. Add environment variables for Production (and Preview if needed):
-
-| Variable | Value |
-| --- | --- |
-| `VITE_SUPABASE_URL` | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Supabase anon key |
-| `VITE_AI_PLATFORM_URL` | your Render AI Platform URL, for example `https://recruitify-ai-platform.onrender.com` |
-| `VITE_BRAND_NAME` | `Recruitify` (optional) |
-
-4. Deploy.
-5. Go back to Render and set `OPS_DASHBOARD_ORIGIN` on `recruitify-ai-platform` to the final Vercel URL (for example `https://recruitify-suite.vercel.app`), then save. This lets the dashboard call `POST /api/cv/extract` for CV auto-fill.
-6. Add the Vercel URL to `CORS_ALLOWED_ORIGINS` on the assistant if you embed the widget there.
-
-If you use a custom domain, update `OPS_DASHBOARD_ORIGIN` and `CORS_ALLOWED_ORIGINS` to the custom origin too.
-
----
-
-## Step 5: Post-deploy checks
-
-1. `GET https://<platform-host>/health` -> `status: ok`, `ai_configured: true`, `supabase_configured: true`.
-2. `GET https://<assistant-host>/health` -> `status: ok`; send one chat message and confirm a grounded reply.
-3. Dashboard `/login` -> sign in as master -> add a candidate, confirm the CV auto-fill fills fields (needs `VITE_AI_PLATFORM_URL` and `OPS_DASHBOARD_ORIGIN`).
-4. Platform `/login` -> sign in as master -> create a job -> screen a CV.
-5. Change a candidate stage to Offer Stage and confirm the client vacancy drops by one.
-
-## Local env templates
-
-- `apps/ops-dashboard/.env.example`
-- `services/ai-platform/.env.example`
-- `services/ai-assistant/.env.example`
+1. `GET https://recruitify-ai-platform-oq7b.onrender.com/health` returns `ok`.
+2. Open https://recruitify-suite.vercel.app and sign in as master (`ranesoham007@gmail.com`).
+3. Overview shows real-time metrics: Active Jobs, Total Candidates, Average Match Score, interviews, psychometrics.
+4. Add a candidate in Team Workspace → they appear in Candidate Pipeline at `Yet to be Contacted`; move stages; Offer Stage reserves one client vacancy.
+5. Job Architect: create a job; CV Screening: screen a CV against it and open the report (decision, reasoning, saturation, skill gaps, Interview Architect, notes).
+6. AI Interviews: enable camera + microphone, record an answer (transcribed by Whisper), finish and generate the report.
+7. Psychometrics: generate a test, answer, submit, view profile and best-fit roles.
+8. In-app Guide chatbot opens from the bottom-right button and can navigate to a page.

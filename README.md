@@ -1,18 +1,21 @@
 # Recruitify Suite
 
-Recruitify is a three-product recruitment and HR operations monorepo:
+Recruitify is **one web app** for the full hiring process. It has one public URL (the React app), one login, one shared navigation and one backend API:
 
-| Product | Folder | Stack | Purpose |
+| Part | Folder | Stack | Purpose |
 | --- | --- | --- | --- |
-| **Recruitify AI Platform** | `services/ai-platform` | Python, Flask MVC, Supabase, Groq Cloud, Perplexity Sonar | Job Architect, multi-format CV screening, interview packs and CV auto-fill |
-| **Recruitify Dashboard** | `apps/ops-dashboard` | React 19, Vite, Tailwind CSS, Supabase JS | Admin console and team workspace for candidates, clients and pipeline stages |
-| **Recruitify Assistant** | `services/ai-assistant` | Node.js, Express, Groq via OpenAI SDK | Floating policy chat with zero-hallucination rules and role-based contact routing |
+| **Recruitify web app** | `apps/ops-dashboard` | React 19, Vite, Tailwind CSS, Supabase JS | Single front end: Operations Overview, Candidate Pipeline, CV Screening and Decision Engine, AI Interview Bot, Psychometric Tests, Job Architect, Team Workspace, Admin console and in-app Guide chatbot |
+| **Recruitify backend API** | `services/ai-platform` | Python, Flask, Supabase, Groq Cloud, Perplexity Sonar, Groq Whisper | JSON API under `/api/*` (proxied same-origin by Vercel): auth, jobs, screening, interviews, transcription, psychometrics, assistant chat, stats |
 
-All products share one Supabase PostgreSQL database, one staff authorization model and one brand name. The brand is driven by `BRAND_NAME` / `VITE_BRAND_NAME` (default: **Recruitify**).
+Both use one Supabase PostgreSQL database, one staff authorization model and one brand name (`BRAND_NAME` / `VITE_BRAND_NAME`, default **Recruitify**). The old standalone assistant is folded into the backend at `POST /api/assistant/chat`.
 
 ---
 
-## 1. Repository layout
+## 1. Repository layout (unified app)
+
+The unified app adds these React pages under `apps/ops-dashboard/src/pages/app/`: `Overview`, `Pipeline`, `Jobs`, `Screening`, `ScreeningDetail`, `Interviews`, `Psychometric`, `PsychometricDetail`, plus `components/ChatbotWidget.jsx` and `layouts/AppLayout.jsx`. The backend adds `blueprints/studio.py` (all bearer-token JSON endpoints) and migration `004_pipeline_studio.sql` (expanded pipeline stages, `interviews`, `psychometric_assessments`, `move_candidate_stage` RPC).
+
+Legacy layout reference:
 
 ```text
 recruitify-suite/
@@ -146,6 +149,15 @@ In production (`FLASK_ENV=production`) a strong `SECRET_KEY` of at least 32 char
 | `GET /screen/results` | Ranked leaderboard filterable by category and sortable by score, with collapsible extraction logs |
 | `GET /screen/results/<id>` | Candidate review: weighted scoring, match reasoning, saturation, skill buckets, ATS/AI-content checks, interview script, psychometric indicators, SJT questions, notes, logs |
 | `POST /api/cv/extract` | Shared CV auto-fill endpoint for the Ops Dashboard. Accepts multipart `file`; protected by Supabase bearer JWT or `X-Internal-Token`; CORS restricted to the configured dashboard origin. |
+| `GET /api/stats` | Real-time metrics for the unified overview (active jobs, total candidates, stage counts, average match score, interviews, psychometrics, vacancies). |
+| `GET/POST /api/jobs`, `GET /api/jobs/<id>` | Job Architect JSON API (bearer staff token). |
+| `GET /api/screenings`, `GET /api/screenings/<id>`, `POST /api/screen` | CV screening batch API with decision engine, match reasoning, saturation, skill buckets, Interview Architect script, notes and extraction logs. |
+| `POST /api/screenings/<id>/recruiter-notes`, `PATCH/DELETE /api/recruiter-notes/<id>` | Internal recruiter notes (add, pin, delete). |
+| `GET/POST /api/interviews`, `GET /api/interviews/<id>` | AI interview sessions: questions generated strictly from JD + CV, 7-minute plan. |
+| `POST /api/interviews/<id>/transcribe` | Camera/mic answer audio (multipart `audio`) transcribed with Groq `whisper-large-v3-turbo`. |
+| `POST /api/interviews/<id>/answers`, `POST /api/interviews/<id>/complete` | Save transcript answers; produce weighted decision engine (ACCEPTED/REJECTED), match reasoning, strengths, concerns, red flags, skill gaps, next-round focus; accepted candidates move to `Online Interview Cleared`. |
+| `GET/POST /api/psychometric`, `GET /api/psychometric/<id>`, `POST /api/psychometric/<id>/submit` | Tailored 12-question psychometric test (cultural fit, cognitive, critical thinking, communication, leadership, soft skills) and profile report with red flags, leadership/communication style, risk index and best-fit roles. |
+| `POST /api/assistant/chat` | In-app navigation and how-to chatbot; returns a reply and an optional validated page path (`navigate`). |
 | Notes API | `POST /api/screenings/<id>/notes`, `PATCH /api/notes/<id>` (pin/unpin), `DELETE /api/notes/<id>` |
 
 ### Job Architect output
@@ -288,7 +300,7 @@ Data refreshes after every action and polls silently every 30 seconds so vacancy
 
 ---
 
-## 5. Product 3 — Recruitify Assistant (`services/ai-assistant`)
+## 5. Recruitify Assistant — in-app guide chatbot (integrated)
 
 ### Run locally
 
@@ -369,9 +381,11 @@ Request:
 
 ---
 
-## 7. Deployment
+## 7. Deployment — one app, one URL
 
-See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the full guide: Supabase migrations and first master, Render blueprint (`render.yaml`) for the AI Platform and AI Assistant, Vercel settings (`apps/ops-dashboard/vercel.json`) for the Ops Dashboard, and post-deploy checks.
+The single web app is deployed as one Vercel project (`apps/ops-dashboard`) plus one Render backend service (`services/ai-platform`). Vercel rewrites `/api/*` to the Render service, so users see a single origin. The former standalone assistant service is removed and its chat lives at `POST /api/assistant/chat`.
+
+See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the steps.
 
 ---
 

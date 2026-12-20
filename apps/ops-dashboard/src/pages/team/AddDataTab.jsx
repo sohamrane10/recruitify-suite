@@ -143,7 +143,7 @@ export default function AddDataTab({ onDataChanged }) {
         relocation_allowed: Boolean(candidate.relocation_allowed),
         assigned_client_id: null,
         assigned_client_name: null,
-        stage: "Pending Review",
+        stage: "Yet to be Contacted",
         internal_comments: null,
         client_feedback: null,
         resume_raw_meta: autofillLog ? { source: "ai_cv_autofill", extraction_log: autofillLog } : {},
@@ -160,7 +160,7 @@ export default function AddDataTab({ onDataChanged }) {
       const { error: historyError } = await supabase.from("candidate_stage_history").insert({
         candidate_id: created.id,
         from_stage: null,
-        to_stage: "Pending Review",
+        to_stage: "Yet to be Contacted",
         decision: "Created",
         comment: autofilled ? "Candidate added from Team Workspace after CV auto-fill." : "Candidate added from Team Workspace.",
         actor_email: user?.email || "",
@@ -170,7 +170,7 @@ export default function AddDataTab({ onDataChanged }) {
       if (historyError) {
         toast(`${created.full_name} was added, but the creation history entry could not be logged.`, "info", 6000);
       } else {
-        toast(`${created.full_name} added to Pending Review.`, "success");
+        toast(`${created.full_name} added to the pipeline at Yet to be Contacted.`, "success");
       }
 
       setCandidate(EMPTY_CANDIDATE);
@@ -355,7 +355,7 @@ export default function AddDataTab({ onDataChanged }) {
                 </>
               )}
             </button>
-            <span className="text-xs text-slate-500">Saves with stage <strong className="text-slate-300">Pending Review</strong>.</span>
+            <span className="text-xs text-slate-500">Saves with stage <strong className="text-slate-300">Yet to be Contacted</strong>.</span>
           </div>
         </form>
       </section>

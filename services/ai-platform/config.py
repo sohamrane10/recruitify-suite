@@ -108,6 +108,7 @@ class Config:
     GROQ_MODEL_DEEP = os.getenv("GROQ_MODEL_DEEP", "openai/gpt-oss-120b").strip()
     GROQ_MODEL_FAST = os.getenv("GROQ_MODEL_FAST", "openai/gpt-oss-20b").strip()
     GROQ_MODEL_VISION = os.getenv("GROQ_MODEL_VISION", "qwen/qwen3.8-27b").strip()
+    GROQ_MODEL_TRANSCRIBE = os.getenv("GROQ_MODEL_TRANSCRIBE", "whisper-large-v3-turbo").strip()
 
     PERPLEXITY_API_KEY = os.getenv("PERPLEXITY_API_KEY", "").strip()
     PERPLEXITY_MODEL = os.getenv("PERPLEXITY_MODEL", "sonar").strip()
@@ -125,6 +126,10 @@ class Config:
     ACCEPT_THRESHOLD = _float_env("ACCEPT_THRESHOLD", 75.0)
     if not 0 <= ACCEPT_THRESHOLD <= 100:
         raise RuntimeError("ACCEPT_THRESHOLD must be between 0 and 100.")
+    INTERVIEW_ACCEPT_THRESHOLD = _float_env("INTERVIEW_ACCEPT_THRESHOLD", 60.0)
+    if not 0 <= INTERVIEW_ACCEPT_THRESHOLD <= 100:
+        raise RuntimeError("INTERVIEW_ACCEPT_THRESHOLD must be between 0 and 100.")
+    MAX_AUDIO_MB = max(1, _int_env("MAX_AUDIO_MB", 20))
 
     COOKIE_SECURE = _bool_env("COOKIE_SECURE", FLASK_ENV == "production")
     ACCESS_COOKIE_MAX_AGE = max(300, _int_env("ACCESS_COOKIE_MAX_AGE", 3600))

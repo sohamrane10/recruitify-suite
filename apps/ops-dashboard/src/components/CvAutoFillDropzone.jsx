@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileText, LoaderCircle, ScanText, UploadCloud } from "lucide-react";
-import { AI_PLATFORM_URL, getErrorMessage, supabase } from "../lib/supabase";
+import { getErrorMessage, supabase } from "../lib/supabase";
 import { ALLOWED_CV_EXTENSIONS, MAX_CV_MB } from "../utils/constants";
 
 export default function CvAutoFillDropzone({ onExtracted, onError, disabled = false }) {
@@ -48,7 +48,7 @@ export default function CvAutoFillDropzone({ onExtracted, onError, disabled = fa
 
       let response;
       try {
-        response = await fetch(`${AI_PLATFORM_URL}/api/cv/extract`, {
+        response = await fetch(`/api/cv/extract`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,

@@ -192,6 +192,42 @@ def complete_json(
         return parsed
 
 
+def transcribe_audio(audio_bytes: bytes, filename: str = "answer.webm", mime_type: str = "audio/webm", model: str | None = None) -> str:
+    """Transcribe a recorded interview answer with Groq Whisper."""
+    key = _api_key()
+    url = f"{Config.GROQ_BASE_URL}/audio/transcriptions"
+    headers = {"Authorization": f"Bearer {key}"}
+    data = {"model": model or Config.GROQ_MODEL_TRANSCRIBE, "response_format": "json", "language": "en"}
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", filename or "answer.webm") or "answer.webm"
+    try:
+        response = requests.post(
+            url,
+            headers=headers,
+            data=data,
+            files={"file": (safe_name, audio_bytes, mime_type or "audio/webm")},
+            timeout=(10, 90),
+        )
+    except requests.Timeout as exc:
+        raise LLMError("Audio transcription timed out.") from exc
+    except requests.RequestException as exc:
+        raise LLMError("Could not reach the transcription service.") from exc
+
+    if response.status_code == 429:
+        raise LLMError("The transcription service is rate limiting requests. Try again in a moment.")
+    if response.status_code >= 400:
+        if response.status_code in (401, 403):
+            raise LLMError("The AI provider rejected the configured API key.")
+        raise LLMError(f"The transcription service rejected the audio (HTTP {response.status_code}).")
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise LLMError("The transcription service returned a non-JSON response.") from exc
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise LLMError("No speech was detected in this recording.")
+    return text[:8000]
+
+
 def vision_ocr(image_bytes: bytes, mime_type: str = "image/jpeg", model: str | None = None) -> str:
     """Transcribe text from an image with Groq Vision."""
     _api_key()

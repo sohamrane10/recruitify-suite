@@ -15,6 +15,7 @@ from blueprints.auth import auth_bp
 from blueprints.jobs import jobs_bp
 from blueprints.pages import pages_bp
 from blueprints.screening import screening_bp
+from blueprints.studio import studio_bp
 from config import Config, WEIGHT_LABELS
 from services.security import (
     apply_session_cookies,
@@ -44,6 +45,7 @@ def create_app() -> Flask:
     app.register_blueprint(jobs_bp)
     app.register_blueprint(screening_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(studio_bp)
 
     # ------------------------------------------------------------------
     # Template helpers
@@ -104,7 +106,7 @@ def create_app() -> Flask:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; "

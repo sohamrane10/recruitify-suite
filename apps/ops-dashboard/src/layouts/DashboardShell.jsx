@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LogOut, Menu, X } from "lucide-react";
+import ChatbotWidget from "../components/ChatbotWidget";
 import { useAuth } from "../context/AuthContext";
 import { APP_NAME, ROLE_HOME, ROLE_LABELS, displayName, getInitials } from "../utils/constants";
 
@@ -134,6 +135,7 @@ export default function DashboardShell({ navGroups = [], workspaceLabel = "Works
           <Outlet />
         </main>
       </div>
+      <ChatbotWidget />
     </div>
   );
 }
