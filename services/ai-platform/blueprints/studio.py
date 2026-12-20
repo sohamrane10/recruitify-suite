@@ -50,6 +50,14 @@ def _valid_uuid(value) -> str | None:
         return None
 
 
+def _valid_candidate_id(value) -> int | None:
+    try:
+        number = int(str(value).strip())
+        return number if number > 0 else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def _admin():
     try:
         return get_admin_client()
@@ -141,7 +149,7 @@ def _resolve_jd(admin, job_id_raw, jd_text_raw) -> tuple[str, str | None, str]:
 
 
 def _get_candidate(admin, candidate_id_raw) -> dict:
-    candidate_id = _valid_uuid(candidate_id_raw)
+    candidate_id = _valid_candidate_id(candidate_id_raw)
     if not candidate_id:
         raise _ApiError("Select a candidate.", "NO_CANDIDATE", 400)
     rows = unwrap(admin.table("candidates").select("*").eq("id", candidate_id).limit(1).execute()) or []
@@ -341,7 +349,7 @@ def list_screenings():
         "id,candidate_id,job_id,candidate_name,filename,overall_score,category,recommendation,"
         "requirement_saturation_pct,executive_summary,created_at"
     )
-    candidate_id = _valid_uuid(request.args.get("candidate_id"))
+    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
     if candidate_id:
         query = query.eq("candidate_id", candidate_id)
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
@@ -649,7 +657,7 @@ INTERVIEW_WEIGHTS = {
 def list_interviews():
     admin = _admin()
     query = admin.table("interviews").select("id,candidate_id,job_id,candidate_name,role_title,status,duration_seconds,result,created_at,updated_at")
-    candidate_id = _valid_uuid(request.args.get("candidate_id"))
+    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
     if candidate_id:
         query = query.eq("candidate_id", candidate_id)
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
@@ -1054,7 +1062,7 @@ PSYCH_SCORE_KEYS = ("cultural_fit", "cognitive_thinking", "critical_thinking", "
 def list_psychometric():
     admin = _admin()
     query = admin.table("psychometric_assessments").select("id,candidate_id,job_id,candidate_name,role_title,status,result,created_at,updated_at")
-    candidate_id = _valid_uuid(request.args.get("candidate_id"))
+    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
     if candidate_id:
         query = query.eq("candidate_id", candidate_id)
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
