@@ -50,12 +50,25 @@ def _valid_uuid(value) -> str | None:
         return None
 
 
+MAX_BIGINT = 9223372036854775807
+
+
 def _valid_candidate_id(value) -> int | None:
     try:
         number = int(str(value).strip())
-        return number if number > 0 else None
     except (TypeError, ValueError, AttributeError):
         return None
+    return number if 0 < number <= MAX_BIGINT else None
+
+
+def _candidate_filter(query, raw_value):
+    """Apply a candidate_id filter. A supplied but invalid value is an error."""
+    if raw_value in (None, ""):
+        return query
+    candidate_id = _valid_candidate_id(raw_value)
+    if not candidate_id:
+        raise _ApiError("The candidate ID filter is not valid.", "INVALID_CANDIDATE", 400)
+    return query.eq("candidate_id", candidate_id)
 
 
 def _admin():
@@ -63,6 +76,16 @@ def _admin():
         return get_admin_client()
     except SupabaseNotConfigured as exc:
         raise _ApiError("Database access is not configured on the server.", "DB_NOT_CONFIGURED", 503) from exc
+
+
+def _json_body() -> dict:
+    """Return the JSON request body as a dict. A non-object body is a 400 error."""
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return {}
+    if not isinstance(payload, dict):
+        raise _ApiError("Send the request body as a JSON object.", "INVALID_BODY", 400)
+    return payload
 
 
 class _ApiError(Exception):
@@ -517,7 +540,7 @@ def delete_pipeline(pipeline_id):
 def assign_pipeline_candidates(pipeline_id):
     admin = _admin()
     pipeline = _load_pipeline(admin, pipeline_id)
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     raw_ids = payload.get("candidate_ids")
     if not isinstance(raw_ids, list) or not raw_ids:
         raise _ApiError("Select at least one candidate.", "NO_CANDIDATES", 400)
@@ -644,9 +667,7 @@ def list_screenings():
         "id,candidate_id,job_id,candidate_name,filename,overall_score,category,recommendation,"
         "requirement_saturation_pct,executive_summary,created_at"
     )
-    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
-    if candidate_id:
-        query = query.eq("candidate_id", candidate_id)
+    query = _candidate_filter(query, request.args.get("candidate_id"))
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
     job_ids = list({row["job_id"] for row in rows if row.get("job_id")})
     jobs_map: dict[str, dict] = {}
@@ -829,7 +850,7 @@ def run_screening():
 @internal_or_jwt_required
 def add_recruiter_note(screening_id):
     admin = _admin()
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     note_text = _text(payload.get("note_text"), 4000)
     if not note_text:
         raise _ApiError("Write a note before saving.", "EMPTY_NOTE", 400)
@@ -855,7 +876,7 @@ def add_recruiter_note(screening_id):
 @internal_or_jwt_required
 def update_recruiter_note(note_id):
     admin = _admin()
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     if "pinned" not in payload:
         raise _ApiError("Send the pinned value.", "INVALID_INPUT", 400)
     rows = unwrap(admin.table("candidate_notes").update({"pinned": bool(payload.get("pinned"))}).eq("id", str(note_id)).execute()) or []
@@ -954,9 +975,7 @@ INTERVIEW_WEIGHTS = {
 def list_interviews():
     admin = _admin()
     query = admin.table("interviews").select("id,candidate_id,job_id,candidate_name,role_title,status,duration_seconds,result,created_at,updated_at")
-    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
-    if candidate_id:
-        query = query.eq("candidate_id", candidate_id)
+    query = _candidate_filter(query, request.args.get("candidate_id"))
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
     return jsonify({"interviews": rows})
 
@@ -976,13 +995,14 @@ def get_interview(interview_id):
 def create_interview():
     _require_ai()
     admin = _admin()
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     candidate = None
     if payload.get("candidate_id"):
         candidate = _get_candidate(admin, payload.get("candidate_id"))
-    candidate_name = (
+    candidate_name = _text(
         (candidate.get("full_name") if candidate else "")
-        or _text(payload.get("candidate_name"), 200)
+        or payload.get("candidate_name"),
+        200,
     )
     if not candidate and not candidate_name:
         raise _ApiError("Select a candidate or enter the candidate's name.", "NO_CANDIDATE", 400)
@@ -1118,16 +1138,20 @@ def save_interview_answer(interview_id):
     interview = rows[0]
     if interview.get("status") != "in_progress":
         raise _ApiError("This interview is already completed.", "INTERVIEW_CLOSED", 400)
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     question = _text(payload.get("question"), 1000)
     answer = _text(payload.get("answer"), 8000)
     if not question or not answer:
         raise _ApiError("Send both the question and the candidate's answer.", "INVALID_ANSWER", 400)
+    raw_index = payload.get("question_index")
     try:
-        question_index = int(payload.get("question_index") or 0)
+        question_index = 0 if isinstance(raw_index, bool) else int(raw_index or 0)
     except (TypeError, ValueError):
         question_index = 0
+    question_index = max(0, min(question_index, 99))
     transcript = list(interview.get("transcript") or [])
+    if len(transcript) >= 40:
+        raise _ApiError("This interview already has the maximum number of answers.", "TRANSCRIPT_FULL", 400)
     transcript.append(
         {
             "question_index": question_index,
@@ -1156,12 +1180,36 @@ def complete_interview(interview_id):
     interview = rows[0]
     if interview.get("status") == "completed":
         raise _ApiError("This interview is already completed.", "ALREADY_COMPLETED", 400)
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     transcript = list(interview.get("transcript") or [])
-    if isinstance(payload.get("transcript"), list) and payload["transcript"]:
-        transcript = payload["transcript"]
+    if isinstance(payload, dict) and "transcript" in payload:
+        raw_transcript = payload.get("transcript")
+        if not isinstance(raw_transcript, list):
+            raise _ApiError("Send the transcript as a list of answer entries.", "INVALID_TRANSCRIPT", 400)
+        if raw_transcript:
+            transcript = raw_transcript
+    clean_transcript = []
+    for entry in transcript[:40]:
+        if not isinstance(entry, dict):
+            continue
+        question = _text(entry.get("question"), 1000)
+        if not question:
+            continue
+        clean_transcript.append(
+            {
+                "question_index": entry.get("question_index"),
+                "question": question,
+                "answer": _text(entry.get("answer"), 8000),
+                "created_at": entry.get("created_at") or _now_iso(),
+            }
+        )
+    transcript = clean_transcript
     if not transcript:
-        raise _ApiError("No answers were recorded. Record at least one answer first.", "EMPTY_TRANSCRIPT", 400)
+        raise _ApiError(
+            "No answers were recorded. Record at least one answer with a question first.",
+            "EMPTY_TRANSCRIPT",
+            400,
+        )
 
     transcript_text = "\n\n".join(
         f"Q{i + 1}: {entry.get('question', '')}\nCandidate answer: {entry.get('answer') or '(no answer recorded)'}"
@@ -1227,6 +1275,7 @@ def complete_interview(interview_id):
         duration_seconds = int(payload.get("duration_seconds") or interview.get("duration_seconds") or 0)
     except (TypeError, ValueError):
         duration_seconds = 0
+    duration_seconds = max(0, min(duration_seconds, 86400))
 
     result = {
         "executive_summary": executive_summary,
@@ -1398,9 +1447,7 @@ PSYCH_SCORE_KEYS = ("cultural_fit", "cognitive_thinking", "critical_thinking", "
 def list_psychometric():
     admin = _admin()
     query = admin.table("psychometric_assessments").select("id,candidate_id,job_id,candidate_name,role_title,status,result,created_at,updated_at")
-    candidate_id = _valid_candidate_id(request.args.get("candidate_id"))
-    if candidate_id:
-        query = query.eq("candidate_id", candidate_id)
+    query = _candidate_filter(query, request.args.get("candidate_id"))
     rows = unwrap(query.order("created_at", desc=True).limit(100).execute()) or []
     return jsonify({"assessments": rows})
 
@@ -1420,7 +1467,7 @@ def get_psychometric(assessment_id):
 def create_psychometric():
     _require_ai()
     admin = _admin()
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     candidate = None
     if payload.get("candidate_id"):
         candidate = _get_candidate(admin, payload.get("candidate_id"))
@@ -1533,7 +1580,7 @@ def submit_psychometric(assessment_id):
     assessment = rows[0]
     if assessment.get("status") == "completed":
         raise _ApiError("This assessment is already completed.", "ALREADY_COMPLETED", 400)
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     raw_responses = payload.get("responses") if isinstance(payload.get("responses"), list) else []
     by_id = {}
     for entry in raw_responses:
@@ -1549,15 +1596,20 @@ def submit_psychometric(assessment_id):
         selected_index = entry.get("selected_index")
         answer_text = _text(entry.get("answer_text"), 2000)
         options = question.get("options") or []
+        stored_index = None
         if question.get("format") == "open":
-            response_value = answer_text
-            shown = f"Open answer: {response_value or '(no answer)'}"
+            response_value = answer_text or None
+            shown = f"Open answer: {answer_text or '(no answer)'}"
         else:
             selected = None
-            if isinstance(selected_index, int) or (isinstance(selected_index, str) and selected_index.isdigit()):
-                idx = int(selected_index)
-                if 0 <= idx < len(options):
-                    selected = options[idx]
+            if not isinstance(selected_index, bool):
+                if isinstance(selected_index, int) or (
+                    isinstance(selected_index, str) and selected_index.strip().isdigit()
+                ):
+                    idx = int(selected_index)
+                    if 0 <= idx < len(options):
+                        selected = options[idx]
+                        stored_index = idx
             if selected is None:
                 response_value = None
                 shown = "No option selected"
@@ -1567,7 +1619,7 @@ def submit_psychometric(assessment_id):
         responses_out.append(
             {
                 "question_id": question.get("id"),
-                "selected_index": selected_index if question.get("format") != "open" else None,
+                "selected_index": stored_index,
                 "answer_text": response_value,
             }
         )
@@ -1679,7 +1731,7 @@ NAV_MASTER_ONLY = {"/admin/dashboard", "/admin/candidates", "/admin/recruiters",
 @internal_or_jwt_required
 def assistant_chat():
     _require_ai()
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     message = _text(payload.get("message"), 2000)
     if not message:
         raise _ApiError("Message is required.", "INVALID_MESSAGE", 400)
