@@ -405,3 +405,17 @@ def internal_or_jwt_required(view):
         return jsonify({"error": "Authentication required.", "code": "UNAUTHORIZED"}), 401
 
     return wrapped
+
+
+def session_or_jwt_required(view):
+    """Allow a Supabase staff JWT (Authorization: Bearer) or a cookie session."""
+    bearer_view = internal_or_jwt_required(view)
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        authorization = request.headers.get("Authorization", "")
+        if authorization.lower().startswith("bearer "):
+            return bearer_view(*args, **kwargs)
+        return auth_required(view)(*args, **kwargs)
+
+    return wrapped

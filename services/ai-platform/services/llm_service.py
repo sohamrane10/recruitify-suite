@@ -135,6 +135,41 @@ def extract_json(text: str) -> Any:
     raise ValueError("No JSON object found in the model response.")
 
 
+def _request_json_content(
+    messages: list[dict],
+    model_name: str,
+    temperature: float,
+    max_tokens: int,
+    timeout: tuple[int, int],
+) -> str:
+    """Request JSON-mode output, falling back to plain text if the provider rejects it.
+
+    Groq's strict JSON mode sometimes rejects long valid-looking output with
+    "Failed to generate JSON" (often when the reply is cut at the token limit).
+    A plain completion with more room usually succeeds and extract_json can still
+    pull out the object.
+    """
+    try:
+        return chat_completion(
+            messages,
+            model=model_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            response_format={"type": "json_object"},
+            timeout=timeout,
+        )
+    except LLMError as exc:
+        if "failed to generate json" not in str(exc).lower():
+            raise
+        return chat_completion(
+            messages,
+            model=model_name,
+            temperature=temperature,
+            max_tokens=max(max_tokens + 2000, 9000),
+            timeout=timeout,
+        )
+
+
 def complete_json(
     system_prompt: str,
     user_prompt: str,
@@ -149,14 +184,7 @@ def complete_json(
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
-    content = chat_completion(
-        messages,
-        model=model_name,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        response_format={"type": "json_object"},
-        timeout=timeout,
-    )
+    content = _request_json_content(messages, model_name, temperature, max_tokens, timeout)
     try:
         parsed = extract_json(content)
         if not isinstance(parsed, dict):
@@ -175,14 +203,7 @@ def complete_json(
                 ),
             },
         ]
-        repaired = chat_completion(
-            repair_messages,
-            model=model_name,
-            temperature=0.0,
-            max_tokens=max_tokens,
-            response_format={"type": "json_object"},
-            timeout=timeout,
-        )
+        repaired = _request_json_content(repair_messages, model_name, 0.0, max_tokens, timeout)
         try:
             parsed = extract_json(repaired)
         except (ValueError, json.JSONDecodeError) as second_error:

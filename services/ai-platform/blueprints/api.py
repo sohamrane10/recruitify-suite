@@ -16,6 +16,7 @@ from services.security import (
     auth_required,
     copy_to_temp,
     internal_or_jwt_required,
+    session_or_jwt_required,
     temp_upload_dir,
     validate_upload,
 )
@@ -44,7 +45,7 @@ def health():
 
 
 @api_bp.route("/api/me", methods=["GET"])
-@auth_required
+@session_or_jwt_required
 def me():
     return jsonify(
         {
