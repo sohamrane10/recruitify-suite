@@ -261,6 +261,34 @@ def _stage_names(stages) -> list[str]:
     return names
 
 
+def _screening_target_stage(admin, candidate: dict) -> str | None:
+    """Pick the stage to move a candidate to after CV screening, or None.
+
+    For the default pipeline that is "Screening". For a custom pipeline the
+    target must exist in the candidate's own stages and come after the current
+    stage, so the candidate never leaves their pipeline stage list.
+    """
+    current = (candidate.get("stage") or "").strip()
+    pipeline_id = candidate.get("pipeline_id")
+    if not pipeline_id:
+        return "Screening" if current in ("Yet to be Contacted", "Pending Review") else None
+    rows = unwrap(admin.table("pipeline_templates").select("stages").eq("id", str(pipeline_id)).limit(1).execute()) or []
+    names = _stage_names(rows[0].get("stages")) if rows else []
+    if not names or current not in names:
+        return None
+    lowered = current.lower()
+    if "reject" in lowered or "offer" in lowered:
+        return None
+    target = next((name for name in names if name.strip().lower() == "screening"), None)
+    if not target or target == current:
+        return None
+    if names.index(current) < names.index(target):
+        return target
+    if lowered in ("yet to be contacted", "pending review"):
+        return target
+    return None
+
+
 def _interview_target_stage(admin, candidate: dict) -> tuple[str | None, bool]:
     """Return (target_stage, allowed). For custom pipelines pick the stage after
     the scheduled-interview stage; for the default pipeline use the fixed name."""
@@ -365,7 +393,7 @@ def stats():
             "active_clients": sum(1 for row in active_clients if row.get("status") == "Active"),
             "open_vacancies": sum(int(row.get("vacant_positions") or 0) for row in active_clients if row.get("status") == "Active"),
             "pending_clients": len(pending_clients),
-            "offer_stage": stage_counts.get("Offer Stage", 0),
+            "offer_stage": sum(count for stage, count in stage_counts.items() if "offer" in stage.lower()),
         }
     )
 
@@ -761,16 +789,18 @@ def run_screening():
     except UploadValidationError as exc:
         raise _ApiError(str(exc), "INVALID_UPLOAD", 400) from exc
 
-    if candidate and results and candidate.get("stage") in ("Yet to be Contacted", "Pending Review"):
+    screening_target = _screening_target_stage(admin, candidate) if candidate and results else None
+    if screening_target:
         try:
-            unwrap(admin.table("candidates").update({"stage": "Screening"}).eq("id", candidate["id"]).execute())
+            from_stage = candidate.get("stage")
+            unwrap(admin.table("candidates").update({"stage": screening_target}).eq("id", candidate["id"]).execute())
             unwrap(
                 admin.table("candidate_stage_history")
                 .insert(
                     {
                         "candidate_id": candidate["id"],
-                        "from_stage": candidate.get("stage"),
-                        "to_stage": "Screening",
+                        "from_stage": from_stage,
+                        "to_stage": screening_target,
                         "decision": "Moved",
                         "comment": "CV screening completed.",
                         "actor_email": g.user.get("email") or "",
@@ -1059,6 +1089,8 @@ def transcribe_interview_answer(interview_id):
     rows = unwrap(admin.table("interviews").select("id,status").eq("id", str(interview_id)).limit(1).execute()) or []
     if not rows:
         raise _ApiError("Interview not found.", "NOT_FOUND", 404)
+    if rows[0].get("status") == "completed":
+        raise _ApiError("This interview is already completed.", "INTERVIEW_CLOSED", 400)
     upload = request.files.get("audio")
     if upload is None:
         raise _ApiError("Attach a recorded audio file in the 'audio' form field.", "NO_AUDIO", 400)
@@ -1122,6 +1154,8 @@ def complete_interview(interview_id):
     if not rows:
         raise _ApiError("Interview not found.", "NOT_FOUND", 404)
     interview = rows[0]
+    if interview.get("status") == "completed":
+        raise _ApiError("This interview is already completed.", "ALREADY_COMPLETED", 400)
     payload = request.get_json(silent=True) or {}
     transcript = list(interview.get("transcript") or [])
     if isinstance(payload.get("transcript"), list) and payload["transcript"]:

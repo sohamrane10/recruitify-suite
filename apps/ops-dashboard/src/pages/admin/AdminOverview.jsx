@@ -103,7 +103,7 @@ export default function AdminOverview() {
     const activeClients = data.clients.filter((client) => client.status === "Active");
     const openVacancies = activeClients.reduce((sum, client) => sum + Number(client.vacant_positions || 0), 0);
     const zeroVacancyClients = activeClients.filter((client) => Number(client.vacant_positions || 0) === 0);
-    const offerStage = data.candidates.filter((candidate) => candidate.stage === "Offer Stage").length;
+    const offerStage = data.candidates.filter((candidate) => String(candidate.stage || "").toLowerCase().includes("offer")).length;
     const unassigned = data.candidates.filter((candidate) => candidate.stage === "Pending Review").length;
 
     const byStage = STAGES.map((stage) => ({
