@@ -13,7 +13,7 @@ export default function Psychometric() {
   const [candidates, setCandidates] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ candidate_id: "", job_id: "", role_title: "", jd_text: "" });
+  const [form, setForm] = useState({ candidate_id: "", candidate_name: "", candidate_notes: "", job_id: "", role_title: "", jd_text: "" });
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,6 +52,8 @@ export default function Psychometric() {
         method: "POST",
         body: {
           candidate_id: form.candidate_id || undefined,
+          candidate_name: form.candidate_name.trim() || undefined,
+          cv_summary: form.candidate_notes.trim() || undefined,
           job_id: form.job_id || undefined,
           role_title: form.role_title.trim() || undefined,
           jd_text: form.job_id ? undefined : form.jd_text.trim() || undefined,
@@ -83,11 +85,35 @@ export default function Psychometric() {
           </div>
           <form onSubmit={generate} className="space-y-4">
             <div>
-              <label htmlFor="psy-candidate" className="label">Candidate</label>
+              <label htmlFor="psy-candidate" className="label">Candidate from pipeline</label>
               <select id="psy-candidate" className="input" value={form.candidate_id} onChange={(event) => setForm((prev) => ({ ...prev, candidate_id: event.target.value }))}>
-                <option value="">No candidate selected</option>
+                <option value="">No candidate selected — type details below</option>
                 {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.full_name} · {candidate.stage}</option>)}
               </select>
+            </div>
+            <div>
+              <label htmlFor="psy-name" className="label">Candidate name {form.candidate_id ? "(from selected candidate)" : "(optional)"}</label>
+              <input
+                id="psy-name"
+                className="input"
+                value={form.candidate_name}
+                onChange={(event) => setForm((prev) => ({ ...prev, candidate_name: event.target.value }))}
+                placeholder="e.g. Priya Sharma"
+                maxLength={200}
+                disabled={Boolean(form.candidate_id)}
+              />
+            </div>
+            <div>
+              <label htmlFor="psy-notes" className="label">Candidate background / notes (optional)</label>
+              <textarea
+                id="psy-notes"
+                rows={3}
+                className="input min-h-[94px]"
+                value={form.candidate_notes}
+                onChange={(event) => setForm((prev) => ({ ...prev, candidate_notes: event.target.value }))}
+                placeholder="Add textual details about the candidate: experience, strengths, development areas, anything the CV does not show…"
+                maxLength={3000}
+              />
             </div>
             <div>
               <label htmlFor="psy-job" className="label">Job (optional)</label>

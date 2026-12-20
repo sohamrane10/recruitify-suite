@@ -175,7 +175,7 @@ export default function Interviews() {
   const [loading, setLoading] = useState(true);
   const [viewingId, setViewingId] = useState(null);
 
-  const [form, setForm] = useState({ candidate_id: "", job_id: "", jd_text: "", cv_text: "", screening_id: "" });
+  const [form, setForm] = useState({ candidate_id: "", candidate_name: "", candidate_notes: "", job_id: "", jd_text: "", cv_text: "", screening_id: "" });
   const [starting, setStarting] = useState(false);
   const [setupError, setSetupError] = useState("");
 
@@ -279,13 +279,15 @@ export default function Interviews() {
   async function startInterview(event) {
     event.preventDefault();
     setSetupError("");
-    if (!form.candidate_id) return setSetupError("Select a candidate.");
+    if (!form.candidate_id && !form.candidate_name.trim()) return setSetupError("Select a candidate or type the candidate's name.");
     if (!form.job_id && form.jd_text.trim().length < 30) return setSetupError("Select a job or paste the job description.");
     setStarting(true);
     try {
       const selectedScreening = screenings.find((item) => String(item.id) === String(form.screening_id));
       const payload = {
-        candidate_id: form.candidate_id,
+        candidate_id: form.candidate_id || undefined,
+        candidate_name: form.candidate_name.trim() || undefined,
+        candidate_notes: form.candidate_notes.trim() || undefined,
         job_id: form.job_id || undefined,
         jd_text: form.job_id ? undefined : form.jd_text.trim(),
         cv_text: form.cv_text.trim() || undefined,
@@ -466,11 +468,37 @@ export default function Interviews() {
             </div>
             <form onSubmit={startInterview} className="space-y-4">
               <div>
-                <label htmlFor="iv-candidate" className="label">Candidate *</label>
-                <select id="iv-candidate" className="input" value={form.candidate_id} onChange={(event) => setForm((prev) => ({ ...prev, candidate_id: event.target.value, screening_id: "" }))} required>
-                  <option value="">Select a candidate…</option>
+                <label htmlFor="iv-candidate" className="label">Candidate from pipeline</label>
+                <select id="iv-candidate" className="input" value={form.candidate_id} onChange={(event) => setForm((prev) => ({ ...prev, candidate_id: event.target.value, screening_id: "" }))}>
+                  <option value="">Type the candidate details below instead</option>
                   {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.full_name} · {candidate.stage}</option>)}
                 </select>
+              </div>
+              <div>
+                <label htmlFor="iv-candidate-name" className="label">Candidate name {form.candidate_id ? "(from selected candidate)" : "*"}</label>
+                <input
+                  id="iv-candidate-name"
+                  className="input"
+                  value={form.candidate_name}
+                  onChange={(event) => setForm((prev) => ({ ...prev, candidate_name: event.target.value }))}
+                  placeholder="e.g. Priya Sharma"
+                  maxLength={200}
+                  disabled={Boolean(form.candidate_id)}
+                />
+                {!form.candidate_id ? <p className="mt-1.5 text-xs text-neutral-500">Use this when the candidate is not in the pipeline. The interview is saved with the name you type.</p> : null}
+              </div>
+              <div>
+                <label htmlFor="iv-candidate-notes" className="label">Candidate notes / background (optional)</label>
+                <textarea
+                  id="iv-candidate-notes"
+                  rows={3}
+                  className="input min-h-[94px]"
+                  value={form.candidate_notes}
+                  onChange={(event) => setForm((prev) => ({ ...prev, candidate_notes: event.target.value }))}
+                  placeholder="Add textual details about the candidate: current role, key projects, strengths, areas to probe…"
+                  maxLength={6000}
+                />
+                <p className="mt-1.5 text-xs text-neutral-500">Notes are added to the candidate context for question generation. You can also use this instead of a CV when no candidate is selected.</p>
               </div>
               <div>
                 <label htmlFor="iv-job" className="label">Job *</label>

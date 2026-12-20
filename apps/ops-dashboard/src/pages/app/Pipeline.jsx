@@ -1,15 +1,54 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Eye, History, RefreshCw, Search, UserRoundCheck } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Building2,
+  Eye,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus,
+  UserRoundCheck,
+} from "lucide-react";
 import Modal from "../../components/Modal";
 import StatusBadge from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
+import { apiFetch } from "../../lib/api";
 import { getErrorMessage, supabase } from "../../lib/supabase";
 import { PIPELINE_STAGES, STAGES, STAGE_HELP, formatDate } from "../../utils/constants";
 
-const BOARD_STAGES = [...PIPELINE_STAGES, "Rejected", "Rejected by Client"];
+const DEFAULT_BOARD_STAGES = [...PIPELINE_STAGES, "Rejected", "Rejected by Client"];
+const DEFAULT_TEMPLATE_STAGES = [...PIPELINE_STAGES, "Rejected"].map((name) => ({
+  name,
+  help: STAGE_HELP[name] || "",
+}));
+const PIPELINE_KEY = "recruitify-selected-pipeline";
 
-function MoveModal({ candidate, clients, onClose, onMoved }) {
+function isOfferStage(name) {
+  return /offer/i.test(String(name || ""));
+}
+
+function defaultStages() {
+  return DEFAULT_BOARD_STAGES.map((name) => ({ name, help: STAGE_HELP[name] || "" }));
+}
+
+function templateStages(pipeline) {
+  if (!pipeline) return defaultStages();
+  return (pipeline.stages || []).map((stage) => ({
+    name: stage.name,
+    help: stage.help || "",
+  }));
+}
+
+function stageNames(stages) {
+  return stages.map((stage) => stage.name);
+}
+
+function MoveModal({ candidate, clients, pipeline, stages, onClose, onMoved }) {
   const { user, role } = useAuth();
   const { toast } = useToast();
   const [toStage, setToStage] = useState(candidate.stage);
@@ -18,6 +57,11 @@ function MoveModal({ candidate, clients, onClose, onMoved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const names = stageNames(stages);
+  const options = names.includes(candidate.stage) ? names : [candidate.stage, ...names];
+  const currentHelp = stages.find((stage) => stage.name === toStage)?.help || STAGE_HELP[toStage] || "";
+  const needsClient = isOfferStage(toStage);
+
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -25,8 +69,8 @@ function MoveModal({ candidate, clients, onClose, onMoved }) {
       setError("Choose a new stage or a different client.");
       return;
     }
-    if (toStage === "Offer Stage" && !clientId) {
-      setError("Assign an active client before moving to Offer Stage.");
+    if (needsClient && !clientId) {
+      setError("Assign an active client before moving to an offer stage.");
       return;
     }
     setSaving(true);
@@ -78,7 +122,7 @@ function MoveModal({ candidate, clients, onClose, onMoved }) {
       open
       onClose={saving ? () => {} : onClose}
       title={`Move ${candidate.full_name}`}
-      subtitle="Update the pipeline stage, client and note."
+      subtitle={pipeline ? `${pipeline.org_name} · ${pipeline.name}` : "Update the pipeline stage, client and note."}
       footer={
         <>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
@@ -99,11 +143,11 @@ function MoveModal({ candidate, clients, onClose, onMoved }) {
         <div>
           <label htmlFor="move-stage" className="label">Pipeline stage</label>
           <select id="move-stage" className="input" value={toStage} onChange={(event) => setToStage(event.target.value)}>
-            {STAGES.map((stage) => (
+            {options.map((stage) => (
               <option key={stage} value={stage}>{stage}</option>
             ))}
           </select>
-          {STAGE_HELP[toStage] ? <p className="mt-1.5 text-xs text-neutral-500">{STAGE_HELP[toStage]}</p> : null}
+          {currentHelp ? <p className="mt-1.5 text-xs text-neutral-500">{currentHelp}</p> : null}
         </div>
         <div>
           <label htmlFor="move-client" className="label">Assigned client</label>
@@ -115,7 +159,7 @@ function MoveModal({ candidate, clients, onClose, onMoved }) {
               </option>
             ))}
           </select>
-          <p className="mt-1.5 text-xs text-neutral-500">Offer Stage reserves one vacant position from the assigned client.</p>
+          <p className="mt-1.5 text-xs text-neutral-500">Stages with "Offer" in the name reserve one vacant position from the assigned client.</p>
         </div>
         <div>
           <label htmlFor="move-comment" className="label">Note for stage history</label>
@@ -190,29 +234,361 @@ function HistoryModal({ candidate, onClose }) {
   );
 }
 
+function PipelineFormModal({ pipeline, onClose, onSaved }) {
+  const { toast } = useToast();
+  const editing = Boolean(pipeline?.id);
+  const [orgName, setOrgName] = useState(pipeline?.org_name || "");
+  const [name, setName] = useState(pipeline?.name || "Hiring pipeline");
+  const [description, setDescription] = useState(pipeline?.description || "");
+  const [stages, setStages] = useState(() =>
+    pipeline?.stages?.length
+      ? pipeline.stages.map((stage) => ({ name: stage.name || "", help: stage.help || "" }))
+      : DEFAULT_TEMPLATE_STAGES.map((stage) => ({ ...stage }))
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function updateStage(index, patch) {
+    setStages((prev) => prev.map((stage, i) => (i === index ? { ...stage, ...patch } : stage)));
+  }
+
+  function moveStage(index, direction) {
+    setStages((prev) => {
+      const next = [...prev];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  function removeStage(index) {
+    setStages((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function addStage() {
+    setStages((prev) => [...prev, { name: "", help: "" }]);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    const cleanStages = stages
+      .map((stage) => ({ name: stage.name.trim(), help: stage.help.trim() }))
+      .filter((stage) => stage.name);
+    if (orgName.trim().length < 2) {
+      setError("Enter the organisation name (at least 2 characters).");
+      return;
+    }
+    if (cleanStages.length < 2) {
+      setError("Add at least two stages with names.");
+      return;
+    }
+    const seen = new Set();
+    for (const stage of cleanStages) {
+      const key = stage.name.toLowerCase();
+      if (seen.has(key)) {
+        setError(`Stage "${stage.name}" is used more than once.`);
+        return;
+      }
+      if (stage.name.length > 80) {
+        setError("Stage names must be 80 characters or fewer.");
+        return;
+      }
+      seen.add(key);
+    }
+    setSaving(true);
+    try {
+      const body = {
+        org_name: orgName.trim(),
+        name: name.trim() || "Hiring pipeline",
+        description: description.trim(),
+        stages: cleanStages,
+      };
+      const data = editing
+        ? await apiFetch(`/api/pipelines/${pipeline.id}`, { method: "PATCH", body })
+        : await apiFetch("/api/pipelines", { method: "POST", body });
+      toast(editing ? "Pipeline stages updated." : "Custom pipeline created.", "success", 3000);
+      onSaved(data.pipeline);
+      onClose();
+    } catch (err) {
+      setError(err.message || "Could not save the pipeline.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={saving ? () => {} : onClose}
+      size="lg"
+      title={editing ? `Edit ${pipeline.org_name} pipeline` : "New custom pipeline"}
+      subtitle="Give each organisation its own stages. You can rename, reorder, add or remove stages."
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" form="pipeline-form" className="btn btn-primary" disabled={saving}>
+            {saving ? "Saving…" : editing ? "Save pipeline" : "Create pipeline"}
+          </button>
+        </>
+      }
+    >
+      <form id="pipeline-form" onSubmit={submit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="pipe-org" className="label">Organisation *</label>
+            <input
+              id="pipe-org"
+              className="input"
+              value={orgName}
+              onChange={(event) => setOrgName(event.target.value)}
+              placeholder="e.g. Acme Corp, NorthStar Health"
+              maxLength={120}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="pipe-name" className="label">Pipeline name</label>
+            <input
+              id="pipe-name"
+              className="input"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Hiring pipeline"
+              maxLength={120}
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="pipe-desc" className="label">Description (optional)</label>
+          <input
+            id="pipe-desc"
+            className="input"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="e.g. Engineering hiring flow for Acme Corp"
+            maxLength={300}
+          />
+        </div>
+
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="label mb-0">Stages * ({stages.length})</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setStages(DEFAULT_TEMPLATE_STAGES.map((stage) => ({ ...stage })))}
+              >
+                Reset to default stages
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={addStage} disabled={stages.length >= 20}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add stage
+              </button>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {stages.map((stage, index) => (
+              <div key={index} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
+                <div className="flex items-start gap-2">
+                  <span className="mt-2.5 w-5 flex-none text-center text-[11px] font-bold text-neutral-500">{index + 1}</span>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <label htmlFor={`pipe-stage-${index}`} className="sr-only">Stage {index + 1} name</label>
+                    <input
+                      id={`pipe-stage-${index}`}
+                      className="input"
+                      value={stage.name}
+                      onChange={(event) => updateStage(index, { name: event.target.value })}
+                      placeholder="Stage name, e.g. Technical Round"
+                      maxLength={80}
+                    />
+                    <label htmlFor={`pipe-stage-help-${index}`} className="sr-only">Stage {index + 1} hint</label>
+                    <input
+                      id={`pipe-stage-help-${index}`}
+                      className="input py-2 text-xs"
+                      value={stage.help}
+                      onChange={(event) => updateStage(index, { help: event.target.value })}
+                      placeholder="Short hint shown on the board (optional)"
+                      maxLength={240}
+                    />
+                  </div>
+                  <div className="flex flex-none flex-col gap-1">
+                    <button type="button" className="rounded-lg border border-white/10 p-1.5 text-neutral-300 hover:border-blue-400/50 hover:text-white disabled:opacity-40" onClick={() => moveStage(index, -1)} disabled={index === 0} aria-label={`Move stage ${index + 1} up`}>
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button type="button" className="rounded-lg border border-white/10 p-1.5 text-neutral-300 hover:border-blue-400/50 hover:text-white disabled:opacity-40" onClick={() => moveStage(index, 1)} disabled={index === stages.length - 1} aria-label={`Move stage ${index + 1} down`}>
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button type="button" className="rounded-lg border border-white/10 p-1.5 text-neutral-300 hover:border-white/40 hover:text-white disabled:opacity-40" onClick={() => removeStage(index)} disabled={stages.length <= 2} aria-label={`Remove stage ${index + 1}`}>
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+            Any stage with "Offer" in its name reserves one client vacancy when a candidate enters it. Stages with "Rejected" in the name log the move as a rejection.
+          </p>
+        </div>
+
+        {error ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{error}</div> : null}
+      </form>
+    </Modal>
+  );
+}
+
+function AssignCandidatesModal({ pipeline, candidates, onClose, onAssigned }) {
+  const { toast } = useToast();
+  const stages = pipeline.stages || [];
+  const [selected, setSelected] = useState(() => new Set());
+  const [search, setSearch] = useState("");
+  const [startStage, setStartStage] = useState(stages[0]?.name || "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const eligible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return candidates
+      .filter((candidate) => String(candidate.pipeline_id || "") !== String(pipeline.id))
+      .filter((candidate) => {
+        if (!query) return true;
+        return [candidate.full_name, candidate.applied_designation, candidate.current_organization, candidate.stage]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query));
+      });
+  }, [candidates, pipeline.id, search]);
+
+  function toggle(id) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    if (!selected.size) {
+      setError("Select at least one candidate to assign.");
+      return;
+    }
+    if (!startStage) {
+      setError("Choose the starting stage.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const data = await apiFetch(`/api/pipelines/${pipeline.id}/assign`, {
+        method: "POST",
+        body: { candidate_ids: Array.from(selected), stage: startStage },
+      });
+      toast(`${data.assigned} candidate(s) assigned to ${pipeline.org_name} · ${pipeline.name}.`, "success", 3500);
+      onAssigned();
+      onClose();
+    } catch (err) {
+      setError(err.message || "Could not assign the candidates.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={saving ? () => {} : onClose}
+      size="lg"
+      title={`Assign candidates to ${pipeline.org_name}`}
+      subtitle="Assigned candidates move to the starting stage of this pipeline."
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" form="assign-pipeline-form" className="btn btn-primary" disabled={saving || !eligible.length}>
+            {saving ? "Assigning…" : `Assign ${selected.size || ""} candidate${selected.size === 1 ? "" : "s"}`}
+          </button>
+        </>
+      }
+    >
+      <form id="assign-pipeline-form" onSubmit={submit} className="space-y-4">
+        <div>
+          <label htmlFor="assign-stage" className="label">Starting stage</label>
+          <select id="assign-stage" className="input" value={startStage} onChange={(event) => setStartStage(event.target.value)}>
+            {stages.map((stage) => (
+              <option key={stage.name} value={stage.name}>{stage.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
+          <label htmlFor="assign-search" className="sr-only">Search candidates</label>
+          <input id="assign-search" type="search" className="input pl-10" placeholder="Search candidates…" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        {eligible.length === 0 ? (
+          <p className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-sm text-neutral-400">
+            Every candidate is already in this pipeline.
+          </p>
+        ) : (
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {eligible.map((candidate) => (
+              <label key={candidate.id} className="check-card">
+                <input type="checkbox" checked={selected.has(candidate.id)} onChange={() => toggle(candidate.id)} />
+                <span className="min-w-0">
+                  <strong className="block truncate text-sm text-white">{candidate.full_name}</strong>
+                  <span className="mt-0.5 block truncate text-xs text-neutral-400">
+                    {candidate.applied_designation || "No designation"} · {candidate.stage}
+                    {candidate.pipeline_id ? " · in another custom pipeline" : ""}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+        {error ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{error}</div> : null}
+      </form>
+    </Modal>
+  );
+}
+
 export default function Pipeline() {
   const { toast } = useToast();
   const [candidates, setCandidates] = useState([]);
   const [clients, setClients] = useState([]);
+  const [pipelines, setPipelines] = useState([]);
+  const [selectedId, setSelectedId] = useState(() => {
+    try {
+      return window.localStorage.getItem(PIPELINE_KEY) || "default";
+    } catch {
+      return "default";
+    }
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("All");
   const [moving, setMoving] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingPipeline, setEditingPipeline] = useState(null);
+  const [assigning, setAssigning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setError("");
     try {
-      const [candidatesRes, clientsRes] = await Promise.all([
+      const [candidatesRes, clientsRes, pipelinesData] = await Promise.all([
         supabase.from("candidates").select("*").order("updated_at", { ascending: false }),
         supabase.from("active_clients").select("id,company_name,vacant_positions,status").order("company_name", { ascending: true }),
+        apiFetch("/api/pipelines"),
       ]);
       const firstError = candidatesRes.error || clientsRes.error;
       if (firstError) throw firstError;
       setCandidates(candidatesRes.data || []);
       setClients((clientsRes.data || []).filter((client) => client.status === "Active"));
+      setPipelines(pipelinesData.pipelines || []);
     } catch (err) {
       setError(getErrorMessage(err, "Could not load the pipeline."));
     } finally {
@@ -224,31 +600,93 @@ export default function Pipeline() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (selectedId === "default") return;
+    if (!pipelines.length) return;
+    if (!pipelines.some((pipeline) => String(pipeline.id) === String(selectedId))) {
+      setSelectedId("default");
+    }
+  }, [pipelines, selectedId]);
+
+  useEffect(() => {
+    setStageFilter("All");
+    try {
+      window.localStorage.setItem(PIPELINE_KEY, selectedId);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [selectedId]);
+
+  const selectedPipeline = useMemo(
+    () => (selectedId === "default" ? null : pipelines.find((pipeline) => String(pipeline.id) === String(selectedId)) || null),
+    [pipelines, selectedId]
+  );
+
+  const activeStages = useMemo(
+    () => (selectedPipeline ? templateStages(selectedPipeline) : defaultStages()),
+    [selectedPipeline]
+  );
+  const activeStageNames = useMemo(() => stageNames(activeStages), [activeStages]);
+
+  const viewCandidates = useMemo(
+    () =>
+      candidates.filter((candidate) =>
+        selectedPipeline ? String(candidate.pipeline_id || "") === String(selectedPipeline.id) : !candidate.pipeline_id
+      ),
+    [candidates, selectedPipeline]
+  );
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return candidates.filter((candidate) => {
+    return viewCandidates.filter((candidate) => {
       if (stageFilter !== "All" && candidate.stage !== stageFilter) return false;
       if (!query) return true;
       return [candidate.full_name, candidate.applied_designation, candidate.current_organization, candidate.assigned_client_name, candidate.qualifications]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
     });
-  }, [candidates, search, stageFilter]);
+  }, [viewCandidates, search, stageFilter]);
 
   const columns = useMemo(() => {
-    const base = BOARD_STAGES.map((stage) => ({ stage, items: filtered.filter((c) => c.stage === stage) }));
-    const legacy = filtered.filter((c) => !BOARD_STAGES.includes(c.stage));
-    if (legacy.length) base.push({ stage: "Legacy stages", items: legacy });
+    const base = activeStages.map((stage) => ({
+      stage: stage.name,
+      help: stage.help,
+      items: filtered.filter((candidate) => candidate.stage === stage.name),
+    }));
+    const other = filtered.filter((candidate) => !activeStageNames.includes(candidate.stage));
+    if (other.length) base.push({ stage: selectedPipeline ? "Other stages" : "Legacy stages", help: "", items: other });
     return base;
-  }, [filtered]);
+  }, [filtered, activeStages, activeStageNames, selectedPipeline]);
 
   const counts = useMemo(() => {
     const map = {};
-    candidates.forEach((candidate) => {
+    viewCandidates.forEach((candidate) => {
       map[candidate.stage] = (map[candidate.stage] || 0) + 1;
     });
     return map;
-  }, [candidates]);
+  }, [viewCandidates]);
+
+  const pipelineForCandidate = useCallback(
+    (candidate) => pipelines.find((pipeline) => String(pipeline.id) === String(candidate.pipeline_id)) || null,
+    [pipelines]
+  );
+
+  async function handleDeletePipeline() {
+    if (!selectedPipeline) return;
+    const ok = window.confirm(`Delete the custom pipeline "${selectedPipeline.org_name} — ${selectedPipeline.name}"?`);
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await apiFetch(`/api/pipelines/${selectedPipeline.id}`, { method: "DELETE" });
+      toast("Custom pipeline deleted.", "success", 3000);
+      setSelectedId("default");
+      await load(true);
+    } catch (err) {
+      toast(err.message || "Could not delete the pipeline.", "error", 5000);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <div>
@@ -257,7 +695,7 @@ export default function Pipeline() {
           <span className="eyebrow">Talent pipeline</span>
           <h1 className="page-title">Every candidate, every stage</h1>
           <p className="mt-2 max-w-2xl text-sm text-neutral-400">
-            Track each candidate from first contact to offer: yet to be contacted, screening, online interview, in-person round, shortlist and offer.
+            Track each candidate through the default stages, or create a custom pipeline with your own stages for any organisation.
           </p>
         </div>
         <button type="button" className="btn btn-secondary" onClick={() => { load(true); toast("Pipeline refreshed.", "success", 2000); }} disabled={loading}>
@@ -265,17 +703,78 @@ export default function Pipeline() {
         </button>
       </div>
 
+      <section className="card mb-5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[240px] flex-1">
+            <label htmlFor="pipeline-select" className="label">Organisation pipeline</label>
+            <select
+              id="pipeline-select"
+              className="input"
+              value={selectedId}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="default">Default pipeline ({candidates.filter((c) => !c.pipeline_id).length} candidates)</option>
+              {pipelines.map((pipeline) => (
+                <option key={pipeline.id} value={pipeline.id}>
+                  {pipeline.org_name} — {pipeline.name} ({pipeline.candidate_count ?? 0})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => { setEditingPipeline(null); setFormOpen(true); }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New custom pipeline
+            </button>
+            {selectedPipeline ? (
+              <>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAssigning(true)}>
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Assign candidates
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => { setEditingPipeline(selectedPipeline); setFormOpen(true); }}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit stages
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={handleDeletePipeline} disabled={deleting}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {deleting ? "Deleting…" : "Delete"}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+        {selectedPipeline ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+            <Building2 className="h-3.5 w-3.5 text-blue-300" aria-hidden="true" />
+            <span>
+              <strong className="text-neutral-200">{selectedPipeline.org_name}</strong>
+              {selectedPipeline.description ? ` · ${selectedPipeline.description}` : ""}
+            </span>
+            <span className="text-neutral-500">· {selectedPipeline.stages?.length || 0} stages</span>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-neutral-500">
+            Candidates without a custom pipeline use the default stages. Create a pipeline to give an organisation its own stages.
+          </p>
+        )}
+      </section>
+
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-        {PIPELINE_STAGES.map((stage, index) => (
+        {activeStages.map((stage, index) => (
           <button
-            key={stage}
+            key={stage.name}
             type="button"
-            onClick={() => setStageFilter(stageFilter === stage ? "All" : stage)}
-            className={`card p-3.5 text-left transition hover:-translate-y-0.5 ${stageFilter === stage ? "border-blue-500/60 bg-blue-600/10" : ""}`}
+            onClick={() => setStageFilter(stageFilter === stage.name ? "All" : stage.name)}
+            className={`card p-3.5 text-left transition hover:-translate-y-0.5 ${stageFilter === stage.name ? "border-blue-500/60 bg-blue-600/10" : ""}`}
           >
             <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Step {index + 1}</span>
-            <strong className="mt-1 block font-display text-3xl text-white">{counts[stage] || 0}</strong>
-            <span className="mt-0.5 block text-[11px] leading-tight text-neutral-400">{stage}</span>
+            <strong className="mt-1 block font-display text-3xl text-white">{counts[stage.name] || 0}</strong>
+            <span className="mt-0.5 block text-[11px] leading-tight text-neutral-400">{stage.name}</span>
           </button>
         ))}
       </div>
@@ -296,18 +795,27 @@ export default function Pipeline() {
         <label htmlFor="pipeline-stage" className="text-xs font-semibold text-neutral-400">Stage</label>
         <select id="pipeline-stage" className="input w-auto min-w-[210px]" value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}>
           <option value="All">All stages</option>
-          {STAGES.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+          {(selectedPipeline ? activeStageNames : STAGES).map((stage) => <option key={stage} value={stage}>{stage}</option>)}
         </select>
-        <span className="text-xs text-neutral-500">Showing {filtered.length} of {candidates.length}</span>
+        <span className="text-xs text-neutral-500">Showing {filtered.length} of {viewCandidates.length}</span>
       </div>
 
       {loading ? (
         <div className="card p-6"><div className="skeleton h-40 w-full" /></div>
-      ) : candidates.length === 0 ? (
+      ) : viewCandidates.length === 0 ? (
         <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
           <UserRoundCheck className="h-8 w-8 text-blue-300" aria-hidden="true" />
-          <h3 className="text-lg font-bold text-white">No candidates yet</h3>
-          <p className="max-w-md text-sm text-neutral-400">Add candidates in the Team Workspace. They appear here at "Yet to be Contacted" and move through every stage.</p>
+          <h3 className="text-lg font-bold text-white">{selectedPipeline ? "No candidates in this pipeline yet" : "No candidates yet"}</h3>
+          <p className="max-w-md text-sm text-neutral-400">
+            {selectedPipeline
+              ? "Assign existing candidates to this organisation pipeline and they will start at the first stage."
+              : "Add candidates in the Team Workspace. They appear here at \"Yet to be Contacted\" and move through every stage."}
+          </p>
+          {selectedPipeline ? (
+            <button type="button" className="btn btn-primary mt-2" onClick={() => setAssigning(true)}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" /> Assign candidates
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -316,7 +824,7 @@ export default function Pipeline() {
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-white">{column.stage}</h2>
-                  {STAGE_HELP[column.stage] ? <p className="mt-0.5 text-[11px] text-neutral-500">{STAGE_HELP[column.stage]}</p> : null}
+                  {column.help || STAGE_HELP[column.stage] ? <p className="mt-0.5 text-[11px] text-neutral-500">{column.help || STAGE_HELP[column.stage]}</p> : null}
                 </div>
                 <span className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-xs font-bold text-neutral-200">{column.items.length}</span>
               </div>
@@ -324,28 +832,32 @@ export default function Pipeline() {
                 {column.items.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-white/10 px-3 py-5 text-center text-xs text-neutral-500">No candidates here</p>
                 ) : (
-                  column.items.map((candidate) => (
-                    <article key={candidate.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3.5 transition hover:border-white/20">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <strong className="block truncate text-sm text-white">{candidate.full_name}</strong>
-                          <span className="block truncate text-xs text-neutral-400">{candidate.applied_designation || "No designation"}</span>
+                  column.items.map((candidate) => {
+                    const candidatePipeline = pipelineForCandidate(candidate);
+                    return (
+                      <article key={candidate.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3.5 transition hover:border-white/20">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <strong className="block truncate text-sm text-white">{candidate.full_name}</strong>
+                            <span className="block truncate text-xs text-neutral-400">{candidate.applied_designation || "No designation"}</span>
+                          </div>
+                          <StatusBadge value={candidate.stage} type="stage" />
                         </div>
-                        <StatusBadge value={candidate.stage} type="stage" />
-                      </div>
-                      <div className="mt-2.5 space-y-1 text-xs text-neutral-400">
-                        <p>{candidate.current_organization || "Current organization not set"}{candidate.total_experience != null ? ` · ${candidate.total_experience} yrs` : ""}</p>
-                        <p>Client: <span className="text-neutral-200">{candidate.assigned_client_name || "Not assigned"}</span></p>
-                        <p className="text-neutral-500">Updated {formatDate(candidate.updated_at || candidate.created_at)}</p>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setMoving(candidate)}>Move stage</button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing(candidate)}>
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
-                        </button>
-                      </div>
-                    </article>
-                  ))
+                        <div className="mt-2.5 space-y-1 text-xs text-neutral-400">
+                          <p>{candidate.current_organization || "Current organization not set"}{candidate.total_experience != null ? ` · ${candidate.total_experience} yrs` : ""}</p>
+                          <p>Client: <span className="text-neutral-200">{candidate.assigned_client_name || "Not assigned"}</span></p>
+                          {candidatePipeline ? <p>Pipeline: <span className="text-neutral-200">{candidatePipeline.org_name}</span></p> : null}
+                          <p className="text-neutral-500">Updated {formatDate(candidate.updated_at || candidate.created_at)}</p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => setMoving(candidate)}>Move stage</button>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing(candidate)}>
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })
                 )}
               </div>
             </section>
@@ -353,8 +865,35 @@ export default function Pipeline() {
         </div>
       )}
 
-      {moving ? <MoveModal candidate={moving} clients={clients} onClose={() => setMoving(null)} onMoved={() => load(true)} /> : null}
+      {moving ? (
+        <MoveModal
+          candidate={moving}
+          clients={clients}
+          pipeline={pipelineForCandidate(moving)}
+          stages={templateStages(pipelineForCandidate(moving))}
+          onClose={() => setMoving(null)}
+          onMoved={() => load(true)}
+        />
+      ) : null}
       {viewing ? <HistoryModal candidate={viewing} onClose={() => setViewing(null)} /> : null}
+      {formOpen ? (
+        <PipelineFormModal
+          pipeline={editingPipeline}
+          onClose={() => { setFormOpen(false); setEditingPipeline(null); }}
+          onSaved={async (saved) => {
+            await load(true);
+            if (saved?.id) setSelectedId(saved.id);
+          }}
+        />
+      ) : null}
+      {assigning && selectedPipeline ? (
+        <AssignCandidatesModal
+          pipeline={selectedPipeline}
+          candidates={candidates}
+          onClose={() => setAssigning(false)}
+          onAssigned={() => load(true)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, Menu, X } from "lucide-react";
+import { ArrowLeft, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import ChatbotWidget from "../components/ChatbotWidget";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { APP_NAME, ROLE_HOME, ROLE_LABELS, displayName, getInitials } from "../utils/constants";
 
 export default function DashboardShell({ navGroups = [], workspaceLabel = "Workspace" }) {
   const { user, role, signOut } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -24,6 +26,14 @@ export default function DashboardShell({ navGroups = [], workspaceLabel = "Works
   async function handleSignOut() {
     await signOut();
     navigate("/login", { replace: true });
+  }
+
+  function handleBack() {
+    if (location.key !== "default" && window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate(home);
+    }
   }
 
   return (
@@ -124,7 +134,26 @@ export default function DashboardShell({ navGroups = [], workspaceLabel = "Works
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex h-8 flex-none items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-[11px] font-semibold text-neutral-200 transition hover:border-blue-400/50 hover:bg-white/[0.08] hover:text-white"
+            aria-label="Go back"
+            title="Go back to the previous page"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Back</span>
+          </button>
           <p className="flex-1 text-sm font-semibold text-neutral-200">Operations</p>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-neutral-200 transition hover:border-blue-400/50 hover:bg-white/[0.08] hover:text-white"
+            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+            title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+          >
+            {theme === "light" ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+          </button>
           <span className="hidden text-xs text-neutral-400 sm:inline">{ROLE_LABELS[role] || "Staff"} access</span>
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-[11px] font-bold text-white" aria-hidden="true">
             {initials}

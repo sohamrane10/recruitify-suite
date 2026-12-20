@@ -13,7 +13,7 @@ Both use one Supabase PostgreSQL database, one staff authorization model and one
 
 ## 1. Repository layout (unified app)
 
-The unified app adds these React pages under `apps/ops-dashboard/src/pages/app/`: `Overview`, `Pipeline`, `Jobs`, `Screening`, `ScreeningDetail`, `Interviews`, `Psychometric`, `PsychometricDetail`, plus `components/ChatbotWidget.jsx` and `layouts/AppLayout.jsx`. The backend adds `blueprints/studio.py` (all bearer-token JSON endpoints) and migration `004_pipeline_studio.sql` (expanded pipeline stages, `interviews`, `psychometric_assessments`, `move_candidate_stage` RPC).
+The unified app adds these React pages under `apps/ops-dashboard/src/pages/app/`: `Overview`, `Pipeline`, `Jobs`, `Screening`, `ScreeningDetail`, `Interviews`, `Psychometric`, `PsychometricDetail`, `Settings`, plus `components/ChatbotWidget.jsx`, `context/ThemeContext.jsx` (dark/light mode) and `layouts/AppLayout.jsx`. The backend adds `blueprints/studio.py` (all bearer-token JSON endpoints), migration `004_pipeline_studio.sql` (expanded pipeline stages, `interviews`, `psychometric_assessments`, `move_candidate_stage` RPC) and migration `005_custom_pipelines.sql` (custom organisation `pipeline_templates`, `candidates.pipeline_id`, custom-stage `move_candidate_stage`).
 
 Legacy layout reference:
 
@@ -54,6 +54,8 @@ In the Supabase SQL editor, run these files in order:
 1. `supabase/migrations/001_init_schema.sql`
 2. `supabase/migrations/002_rpc_functions.sql`
 3. `supabase/migrations/003_rls_policies.sql`
+4. `supabase/migrations/004_pipeline_studio.sql`
+5. `supabase/migrations/005_custom_pipelines.sql`
 
 They are idempotent and target Supabase PostgreSQL (`auth.users`, `auth.uid()`, `anon`, `authenticated`, `service_role`). If you use the Supabase CLI, place the files in your linked project's migration folder and push them with your normal migration workflow.
 

@@ -200,6 +200,100 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+DEFAULT_PIPELINE_STAGES = [
+    "Yet to be Contacted",
+    "Screening",
+    "Online Interview Scheduled",
+    "Online Interview Cleared",
+    "In-Person Interview",
+    "Shortlisted For Further Rounds",
+    "Offer Stage",
+    "Rejected",
+]
+
+
+def _normalize_stages(raw) -> list[dict]:
+    if not isinstance(raw, list):
+        raise _ApiError("Add at least two pipeline stages.", "INVALID_STAGES", 400)
+    stages: list[dict] = []
+    seen: set[str] = set()
+    for item in raw:
+        if isinstance(item, str):
+            item = {"name": item}
+        if not isinstance(item, dict):
+            continue
+        name = _text(item.get("name"), 80)
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            raise _ApiError(f'Stage name "{name}" is used more than once.', "DUPLICATE_STAGE", 400)
+        seen.add(key)
+        stages.append({"name": name, "help": _text(item.get("help"), 240)})
+    if len(stages) < 2:
+        raise _ApiError("Add at least two pipeline stages.", "INVALID_STAGES", 400)
+    if len(stages) > 20:
+        raise _ApiError("A pipeline can have at most 20 stages.", "TOO_MANY_STAGES", 400)
+    return stages
+
+
+def _load_pipeline(admin, pipeline_id_raw) -> dict:
+    pipeline_id = _valid_uuid(pipeline_id_raw)
+    if not pipeline_id:
+        raise _ApiError("The selected pipeline ID is not valid.", "INVALID_PIPELINE", 400)
+    rows = unwrap(admin.table("pipeline_templates").select("*").eq("id", pipeline_id).limit(1).execute()) or []
+    if not rows:
+        raise _ApiError("Pipeline not found.", "PIPELINE_NOT_FOUND", 404)
+    return rows[0]
+
+
+def _stage_names(stages) -> list[str]:
+    names = []
+    for item in stages or []:
+        if isinstance(item, str):
+            name = item.strip()
+        elif isinstance(item, dict):
+            name = str(item.get("name") or "").strip()
+        else:
+            name = ""
+        if name:
+            names.append(name)
+    return names
+
+
+def _interview_target_stage(admin, candidate: dict) -> tuple[str | None, bool]:
+    """Return (target_stage, allowed). For custom pipelines pick the stage after
+    the scheduled-interview stage; for the default pipeline use the fixed name."""
+    current = candidate.get("stage") or ""
+    pipeline_id = candidate.get("pipeline_id")
+    if not pipeline_id:
+        allowed = current in (
+            "Yet to be Contacted",
+            "Pending Review",
+            "Screening",
+            "Online Interview Scheduled",
+            "Sourced",
+        )
+        return "Online Interview Cleared", allowed
+    rows = unwrap(admin.table("pipeline_templates").select("stages").eq("id", str(pipeline_id)).limit(1).execute()) or []
+    names = _stage_names(rows[0].get("stages")) if rows else []
+    if not names:
+        return None, False
+    target = "Online Interview Cleared" if "Online Interview Cleared" in names else None
+    if not target:
+        for index, name in enumerate(names):
+            if "interview scheduled" in name.lower() and index + 1 < len(names):
+                target = names[index + 1]
+                break
+    if not target or current not in names:
+        return None, False
+    lowered = current.lower()
+    if "reject" in lowered or "offer" in lowered:
+        return None, False
+    if "online interview" in lowered or "screening" in lowered or "contact" in lowered:
+        return target, True
+    return target, names.index(current) < names.index(target)
+
 @studio_bp.errorhandler(_ApiError)
 def _handle_api_error(exc: _ApiError):
     return _fail(exc)
@@ -274,6 +368,179 @@ def stats():
             "offer_stage": stage_counts.get("Offer Stage", 0),
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Custom organisation pipelines
+# ---------------------------------------------------------------------------
+@studio_bp.route("/api/pipelines", methods=["GET"])
+@internal_or_jwt_required
+def list_pipelines():
+    admin = _admin()
+    rows = unwrap(
+        admin.table("pipeline_templates").select("*").order("created_at", desc=True).limit(100).execute()
+    ) or []
+    candidates = unwrap(admin.table("candidates").select("pipeline_id").execute()) or []
+    counts: dict[str, int] = {}
+    for row in candidates:
+        key = str(row.get("pipeline_id") or "")
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+    for row in rows:
+        row["candidate_count"] = counts.get(str(row["id"]), 0)
+    return jsonify({"pipelines": rows})
+
+
+@studio_bp.route("/api/pipelines", methods=["POST"])
+@internal_or_jwt_required
+def create_pipeline():
+    admin = _admin()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise _ApiError("Send the pipeline as a JSON object.", "INVALID_BODY", 400)
+    org_name = _text(payload.get("org_name"), 120)
+    if len(org_name) < 2:
+        raise _ApiError("Enter the organisation name (at least 2 characters).", "INVALID_ORG", 400)
+    name = _text(payload.get("name"), 120) or "Hiring pipeline"
+    stages = _normalize_stages(payload.get("stages"))
+    row = {
+        "org_name": org_name,
+        "name": name,
+        "description": _text(payload.get("description"), 1000) or None,
+        "stages": stages,
+        "created_by": g.user["id"],
+    }
+    inserted = unwrap(admin.table("pipeline_templates").insert(row).execute()) or []
+    if not inserted:
+        raise _ApiError("The pipeline could not be saved.", "DB_ERROR", 500)
+    saved = inserted[0]
+    saved["candidate_count"] = 0
+    return jsonify({"ok": True, "pipeline": saved}), 201
+
+
+@studio_bp.route("/api/pipelines/<uuid:pipeline_id>", methods=["PATCH"])
+@internal_or_jwt_required
+def update_pipeline(pipeline_id):
+    admin = _admin()
+    existing = _load_pipeline(admin, pipeline_id)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise _ApiError("Send the pipeline as a JSON object.", "INVALID_BODY", 400)
+    update: dict = {}
+    if "org_name" in payload:
+        org_name = _text(payload.get("org_name"), 120)
+        if len(org_name) < 2:
+            raise _ApiError("Enter the organisation name (at least 2 characters).", "INVALID_ORG", 400)
+        update["org_name"] = org_name
+    if "name" in payload:
+        update["name"] = _text(payload.get("name"), 120) or "Hiring pipeline"
+    if "description" in payload:
+        update["description"] = _text(payload.get("description"), 1000) or None
+    new_stages = None
+    if "stages" in payload:
+        new_stages = _normalize_stages(payload.get("stages"))
+        new_names = {stage["name"] for stage in new_stages}
+        assigned = unwrap(
+            admin.table("candidates").select("id,full_name,stage").eq("pipeline_id", str(existing["id"])).execute()
+        ) or []
+        blocked = [row for row in assigned if row.get("stage") not in new_names]
+        if blocked:
+            detail = ", ".join(f"{row.get('full_name') or row['id']} ({row.get('stage')})" for row in blocked[:4])
+            more = f" and {len(blocked) - 4} more" if len(blocked) > 4 else ""
+            raise _ApiError(
+                f"Move these candidates to a kept stage first: {detail}{more}.",
+                "STAGE_IN_USE",
+                409,
+            )
+        update["stages"] = new_stages
+    if not update:
+        raise _ApiError("Send at least one field to update.", "INVALID_BODY", 400)
+    updated = unwrap(
+        admin.table("pipeline_templates").update(update).eq("id", str(existing["id"])).execute()
+    ) or []
+    if not updated:
+        raise _ApiError("The pipeline could not be updated.", "DB_ERROR", 500)
+    saved = updated[0]
+    cands = unwrap(admin.table("candidates").select("id").eq("pipeline_id", str(existing["id"])).execute()) or []
+    saved["candidate_count"] = len(cands)
+    return jsonify({"ok": True, "pipeline": saved})
+
+
+@studio_bp.route("/api/pipelines/<uuid:pipeline_id>", methods=["DELETE"])
+@internal_or_jwt_required
+def delete_pipeline(pipeline_id):
+    admin = _admin()
+    existing = _load_pipeline(admin, pipeline_id)
+    assigned = unwrap(
+        admin.table("candidates").select("id").eq("pipeline_id", str(existing["id"])).execute()
+    ) or []
+    if assigned:
+        raise _ApiError(
+            f"This pipeline still has {len(assigned)} candidate(s). Move them first or delete is blocked.",
+            "PIPELINE_IN_USE",
+            409,
+        )
+    unwrap(admin.table("pipeline_templates").delete().eq("id", str(existing["id"])).execute())
+    return jsonify({"ok": True})
+
+
+@studio_bp.route("/api/pipelines/<uuid:pipeline_id>/assign", methods=["POST"])
+@internal_or_jwt_required
+def assign_pipeline_candidates(pipeline_id):
+    admin = _admin()
+    pipeline = _load_pipeline(admin, pipeline_id)
+    payload = request.get_json(silent=True) or {}
+    raw_ids = payload.get("candidate_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise _ApiError("Select at least one candidate.", "NO_CANDIDATES", 400)
+    stages = _normalize_stages(pipeline.get("stages"))
+    stage_names = [stage["name"] for stage in stages]
+    start_stage = _text(payload.get("stage"), 80) or stage_names[0]
+    if start_stage not in stage_names:
+        raise _ApiError("The starting stage is not part of this pipeline.", "INVALID_STAGE", 400)
+    ids = []
+    for raw in raw_ids[:200]:
+        cid = _valid_candidate_id(raw)
+        if cid and cid not in ids:
+            ids.append(cid)
+    if not ids:
+        raise _ApiError("Select at least one valid candidate.", "NO_CANDIDATES", 400)
+    rows = unwrap(admin.table("candidates").select("id,full_name,stage,pipeline_id").in_("id", ids).execute()) or []
+    if not rows:
+        raise _ApiError("The selected candidates were not found.", "CANDIDATE_NOT_FOUND", 404)
+    assigned = 0
+    skipped = 0
+    for candidate in rows:
+        if str(candidate.get("pipeline_id") or "") == str(pipeline["id"]) and candidate.get("stage") == start_stage:
+            skipped += 1
+            continue
+        from_stage = candidate.get("stage") or ""
+        unwrap(
+            admin.table("candidates")
+            .update({"pipeline_id": str(pipeline["id"]), "stage": start_stage})
+            .eq("id", candidate["id"])
+            .execute()
+        )
+        try:
+            unwrap(
+                admin.table("candidate_stage_history")
+                .insert(
+                    {
+                        "candidate_id": candidate["id"],
+                        "from_stage": from_stage,
+                        "to_stage": start_stage,
+                        "decision": "Moved",
+                        "comment": f"Assigned to the {pipeline.get('org_name')} pipeline ({pipeline.get('name')}).",
+                        "actor_email": g.user.get("email") or "",
+                        "actor_role": g.role or "",
+                    }
+                )
+                .execute()
+            )
+        except Exception:
+            current_app.logger.info("Could not log pipeline assignment history.")
+        assigned += 1
+    return jsonify({"ok": True, "assigned": assigned, "skipped": skipped, "pipeline_id": str(pipeline["id"])})
 
 
 # ---------------------------------------------------------------------------
@@ -680,23 +947,42 @@ def create_interview():
     _require_ai()
     admin = _admin()
     payload = request.get_json(silent=True) or {}
-    candidate = _get_candidate(admin, payload.get("candidate_id"))
+    candidate = None
+    if payload.get("candidate_id"):
+        candidate = _get_candidate(admin, payload.get("candidate_id"))
+    candidate_name = (
+        (candidate.get("full_name") if candidate else "")
+        or _text(payload.get("candidate_name"), 200)
+    )
+    if not candidate and not candidate_name:
+        raise _ApiError("Select a candidate or enter the candidate's name.", "NO_CANDIDATE", 400)
     jd_text, job_id, jd_source = _resolve_jd(admin, payload.get("job_id"), payload.get("jd_text"))
-    cv_text = _text(payload.get("cv_text"), Config.CV_TEXT_LIMIT) or _candidate_cv_text(admin, candidate)
+    cv_text = _text(payload.get("cv_text"), Config.CV_TEXT_LIMIT)
+    if not cv_text and candidate:
+        cv_text = _candidate_cv_text(admin, candidate)
+    notes = _text(payload.get("candidate_notes") or payload.get("notes"), 6000)
+    if notes:
+        cv_text = (f"{cv_text}\n\n" if cv_text else "") + f"Additional recruiter notes about the candidate:\n{notes}"
+    cv_text = cv_text.strip()
     if len(cv_text) < MIN_TEXT_CHARS:
         raise _ApiError(
-            "No CV content is available for this candidate. Screen their CV first or paste the CV text.",
+            "No CV content is available. Select a candidate with a CV or profile, paste CV text, or add candidate notes.",
             "NO_CV",
             400,
         )
 
-    candidate_name = candidate.get("full_name") or "Candidate"
     role_title = payload.get("role_title") or ""
     if job_id:
         job_rows = unwrap(admin.table("jobs").select("role_title,company_name").eq("id", job_id).limit(1).execute()) or []
         if job_rows:
             role_title = job_rows[0].get("role_title") or role_title
-    role_title = _text(role_title or candidate.get("applied_designation") or "the open role", 200)
+    role_title = _text(
+        role_title
+        or (candidate.get("applied_designation") if candidate else "")
+        or _text(payload.get("role_title"), 200)
+        or "the open role",
+        200,
+    )
 
     user_prompt = (
         f"Candidate name: {candidate_name}\nRole title: {role_title}\n"
@@ -745,7 +1031,7 @@ def create_interview():
         raise _ApiError("The AI could not generate interview questions. Please try again.", "AI_ERROR", 502)
 
     row = {
-        "candidate_id": candidate["id"],
+        "candidate_id": candidate["id"] if candidate else None,
         "job_id": job_id,
         "candidate_name": candidate_name,
         "role_title": role_title,
@@ -947,26 +1233,42 @@ def complete_interview(interview_id):
     candidate_id = interview.get("candidate_id")
     if candidate_id and decision == "ACCEPTED":
         try:
-            cand_rows = unwrap(admin.table("candidates").select("id,stage").eq("id", candidate_id).limit(1).execute()) or []
-            if cand_rows and cand_rows[0].get("stage") in ("Yet to be Contacted", "Pending Review", "Screening", "Online Interview Scheduled"):
-                from_stage = cand_rows[0].get("stage")
-                unwrap(admin.table("candidates").update({"stage": "Online Interview Cleared"}).eq("id", candidate_id).execute())
+            cand_rows = (
                 unwrap(
-                    admin.table("candidate_stage_history")
-                    .insert(
-                        {
-                            "candidate_id": candidate_id,
-                            "from_stage": from_stage,
-                            "to_stage": "Online Interview Cleared",
-                            "decision": "Approved",
-                            "comment": f"AI interview cleared with a weighted score of {weighted_score}%.",
-                            "actor_email": g.user.get("email") or "",
-                            "actor_role": g.role or "",
-                        }
-                    )
+                    admin.table("candidates")
+                    .select("id,stage,pipeline_id")
+                    .eq("id", candidate_id)
+                    .limit(1)
                     .execute()
                 )
-                stage_moved = True
+                or []
+            )
+            if cand_rows:
+                target_stage, allowed = _interview_target_stage(admin, cand_rows[0])
+                if target_stage and allowed:
+                    from_stage = cand_rows[0].get("stage")
+                    unwrap(
+                        admin.table("candidates")
+                        .update({"stage": target_stage})
+                        .eq("id", candidate_id)
+                        .execute()
+                    )
+                    unwrap(
+                        admin.table("candidate_stage_history")
+                        .insert(
+                            {
+                                "candidate_id": candidate_id,
+                                "from_stage": from_stage,
+                                "to_stage": target_stage,
+                                "decision": "Approved",
+                                "comment": f"AI interview cleared with a weighted score of {weighted_score}%.",
+                                "actor_email": g.user.get("email") or "",
+                                "actor_role": g.role or "",
+                            }
+                        )
+                        .execute()
+                    )
+                    stage_moved = True
         except Exception:
             current_app.logger.info("Could not auto-advance candidate after interview.")
 
@@ -1104,7 +1406,9 @@ def create_psychometric():
         else:
             role_title = "Target role"
     candidate_name = candidate.get("full_name") if candidate else _text(payload.get("candidate_name"), 200) or "Candidate"
-    cv_summary = _candidate_cv_text(admin, candidate)[:3000] if candidate else _text(payload.get("cv_summary"), 3000)
+    cv_summary = _text(payload.get("cv_summary") or payload.get("candidate_notes"), 3000)
+    if not cv_summary and candidate:
+        cv_summary = _candidate_cv_text(admin, candidate)[:3000]
 
     user_prompt = (
         f"Role title: {role_title}\nCandidate name: {candidate_name}\n"
@@ -1311,11 +1615,12 @@ def submit_psychometric(assessment_id):
 APP_ROUTE_MAP = """
 Available pages in this web app (app base path shown):
 - /app/overview — Operations Overview: real-time metrics (Active Jobs, Total Candidates, Average Match Score, interviews, psychometrics), pipeline statistics and quick links to every tool.
-- /app/pipeline — Candidate Pipeline: every candidate and their current stage (Yet to be Contacted, Screening, Online Interview Scheduled, Online Interview Cleared, In-Person Interview, Shortlisted For Further Rounds, Offer Stage, Rejected). Move stages, assign clients, view history.
+- /app/pipeline — Candidate Pipeline: every candidate and their current stage (Yet to be Contacted, Screening, Online Interview Scheduled, Online Interview Cleared, In-Person Interview, Shortlisted For Further Rounds, Offer Stage, Rejected). Create custom pipelines with your own stages for any organisation, assign candidates, move stages, assign clients, view history.
 - /app/screening — CV Screening: choose a job or paste a JD, upload CVs (PDF/DOCX/TXT/image), get ranked screening with decision engine (ACCEPTED/REJECTED), match reasoning, requirement saturation, skill gap buckets, Interview Architect script, psychometric indicators, recruiter notes.
-- /app/interviews — AI Interview Bot: select a candidate and job, run a 7-minute camera + microphone interview with questions from the JD and CV, live transcript via speech-to-text, then get an intelligence report with weighted decision.
+- /app/interviews — AI Interview Bot: select a candidate or type the candidate's name and notes, select a job, run a 7-minute camera + microphone interview with questions from the JD and CV, live transcript via speech-to-text, then get an intelligence report with weighted decision.
 - /app/psychometric — Psychometric Test: tailored questionnaire for cultural fit, cognitive thinking, critical thinking, communication, leadership and soft skills, with best-fit role recommendations.
 - /app/jobs — Job Architect: create job descriptions, outreach emails and LinkedIn posts; lists all jobs.
+- /app/settings — Settings: switch between dark mode and light mode, view account details, open quick preferences.
 - /team/dashboard — Team Workspace: Add Data (candidates and clients) and Status Tracker (candidates, active clients, pending clients).
 - /admin/dashboard — Master Admin Overview (master only).
 - /admin/candidates — Global candidate directory and CSV export (master only).
@@ -1330,6 +1635,7 @@ NAV_ALLOWED = {
     "/app/interviews",
     "/app/psychometric",
     "/app/jobs",
+    "/app/settings",
     "/team/dashboard",
 }
 NAV_MASTER_ONLY = {"/admin/dashboard", "/admin/candidates", "/admin/recruiters", "/admin/clients", "/admin/bd"}

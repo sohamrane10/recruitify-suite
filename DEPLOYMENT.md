@@ -17,6 +17,9 @@ Run migrations in order in the Supabase SQL editor, or apply them with the poole
 2. `supabase/migrations/002_rpc_functions.sql`
 3. `supabase/migrations/003_rls_policies.sql`
 4. `supabase/migrations/004_pipeline_studio.sql`
+5. `supabase/migrations/005_custom_pipelines.sql`
+
+Migration 005 adds custom organisation pipelines (`pipeline_templates`), `candidates.pipeline_id`, and updates `move_candidate_stage` to accept stages from the candidate's custom pipeline.
 
 Migration 004 adds the expanded pipeline stages (`Yet to be Contacted`, `Screening`, `Online Interview Scheduled`, `Online Interview Cleared`, `In-Person Interview`, `Shortlisted For Further Rounds`, `Offer Stage`, `Rejected`, `Rejected by Client`), the `move_candidate_stage` RPC, the `interviews` and `psychometric_assessments` tables, `screening_results.candidate_id`, and supporting RLS policies.
 

@@ -453,3 +453,283 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/*
+ * Light mode. The app is built on dark glass surfaces, so light mode remaps
+ * the theme colour tokens and the hard-coded white/black surfaces below.
+ * Palette stays white, black and rich blue only.
+ */
+html.light {
+  color-scheme: light;
+  --color-white: #0a0a0a;
+
+  --color-neutral-50: #0a0a0a;
+  --color-neutral-100: #1a1a1a;
+  --color-neutral-200: #262626;
+  --color-neutral-300: #3a3a3a;
+  --color-neutral-400: #5a5a5a;
+  --color-neutral-500: #6b6b6b;
+  --color-neutral-600: #7a7a7a;
+  --color-neutral-700: #c9c9c9;
+  --color-neutral-800: #e2e2e2;
+  --color-neutral-900: #efefef;
+  --color-neutral-950: #f7f7f7;
+
+  --color-slate-50: #0a0a0a;
+  --color-slate-100: #1a1a1a;
+  --color-slate-200: #262626;
+  --color-slate-300: #3a3a3a;
+  --color-slate-400: #5a5a5a;
+  --color-slate-500: #6b6b6b;
+  --color-slate-600: #7a7a7a;
+  --color-slate-700: #c9c9c9;
+  --color-slate-800: #e2e2e2;
+  --color-slate-900: #efefef;
+  --color-slate-950: #f7f7f7;
+
+  --color-gray-50: #0a0a0a;
+  --color-gray-100: #1a1a1a;
+  --color-gray-200: #262626;
+  --color-gray-300: #3a3a3a;
+  --color-gray-400: #5a5a5a;
+  --color-gray-500: #6b6b6b;
+  --color-gray-600: #7a7a7a;
+  --color-gray-700: #c9c9c9;
+  --color-gray-800: #e2e2e2;
+  --color-gray-900: #efefef;
+  --color-gray-950: #f7f7f7;
+
+  --color-zinc-50: #0a0a0a;
+  --color-zinc-100: #1a1a1a;
+  --color-zinc-200: #262626;
+  --color-zinc-300: #3a3a3a;
+  --color-zinc-400: #5a5a5a;
+  --color-zinc-500: #6b6b6b;
+  --color-zinc-600: #7a7a7a;
+  --color-zinc-700: #c9c9c9;
+  --color-zinc-800: #e2e2e2;
+  --color-zinc-900: #efefef;
+  --color-zinc-950: #f7f7f7;
+
+  --color-stone-50: #0a0a0a;
+  --color-stone-100: #1a1a1a;
+  --color-stone-200: #262626;
+  --color-stone-300: #3a3a3a;
+  --color-stone-400: #5a5a5a;
+  --color-stone-500: #6b6b6b;
+  --color-stone-600: #7a7a7a;
+  --color-stone-700: #c9c9c9;
+  --color-stone-800: #e2e2e2;
+  --color-stone-900: #efefef;
+  --color-stone-950: #f7f7f7;
+
+  /* Blue accents: darker shades for readable text on white. */
+  --color-blue-100: #1227a8;
+  --color-blue-200: #1530d6;
+  --color-blue-300: #1d3bff;
+  --color-blue-400: #2a48ff;
+
+  --color-indigo-100: #1227a8;
+  --color-indigo-200: #1530d6;
+  --color-indigo-300: #1d3bff;
+  --color-indigo-400: #2a48ff;
+  --color-violet-100: #1227a8;
+  --color-violet-200: #1530d6;
+  --color-violet-300: #1d3bff;
+  --color-violet-400: #2a48ff;
+  --color-purple-100: #1227a8;
+  --color-purple-200: #1530d6;
+  --color-purple-300: #1d3bff;
+  --color-purple-400: #2a48ff;
+  --color-sky-100: #1227a8;
+  --color-sky-200: #1530d6;
+  --color-sky-300: #1d3bff;
+  --color-sky-400: #2a48ff;
+  --color-cyan-100: #1227a8;
+  --color-cyan-200: #1530d6;
+  --color-cyan-300: #1d3bff;
+  --color-cyan-400: #2a48ff;
+  --color-teal-100: #1227a8;
+  --color-teal-200: #1530d6;
+  --color-teal-300: #1d3bff;
+  --color-teal-400: #2a48ff;
+  --color-emerald-100: #1227a8;
+  --color-emerald-200: #1530d6;
+  --color-emerald-300: #1d3bff;
+  --color-emerald-400: #2a48ff;
+  --color-green-100: #1227a8;
+  --color-green-200: #1530d6;
+  --color-green-300: #1d3bff;
+  --color-green-400: #2a48ff;
+  --color-lime-100: #1227a8;
+  --color-lime-200: #1530d6;
+  --color-lime-300: #1d3bff;
+  --color-lime-400: #2a48ff;
+  --color-fuchsia-100: #1227a8;
+  --color-fuchsia-200: #1530d6;
+  --color-fuchsia-300: #1d3bff;
+  --color-fuchsia-400: #2a48ff;
+
+  --color-amber-100: #1a1a1a;
+  --color-amber-200: #262626;
+  --color-amber-300: #3a3a3a;
+  --color-amber-400: #5a5a5a;
+  --color-yellow-100: #1a1a1a;
+  --color-yellow-200: #262626;
+  --color-yellow-300: #3a3a3a;
+  --color-yellow-400: #5a5a5a;
+  --color-orange-100: #1a1a1a;
+  --color-orange-200: #262626;
+  --color-orange-300: #3a3a3a;
+  --color-orange-400: #5a5a5a;
+  --color-rose-100: #1a1a1a;
+  --color-rose-200: #262626;
+  --color-rose-300: #3a3a3a;
+  --color-rose-400: #5a5a5a;
+  --color-red-100: #1a1a1a;
+  --color-red-200: #262626;
+  --color-red-300: #3a3a3a;
+  --color-red-400: #5a5a5a;
+  --color-pink-100: #1a1a1a;
+  --color-pink-200: #262626;
+  --color-pink-300: #3a3a3a;
+  --color-pink-400: #5a5a5a;
+}
+
+html.light body {
+  background-color: #f5f6fb;
+  color: #161616;
+  background-image:
+    radial-gradient(1000px 600px at 88% -10%, rgba(29, 59, 255, 0.12), transparent 62%),
+    radial-gradient(760px 520px at -10% 30%, rgba(29, 59, 255, 0.05), transparent 60%);
+}
+
+html.light .card {
+  background-color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+}
+
+html.light .card:hover {
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+html.light .input {
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #111111;
+}
+
+html.light .input::placeholder {
+  color: #737373;
+}
+
+html.light .btn-secondary {
+  border-color: rgba(15, 23, 42, 0.16);
+  background-color: rgba(15, 23, 42, 0.04);
+  color: #161616;
+}
+
+html.light .btn-ghost {
+  color: #333333;
+}
+
+html.light .btn-ghost:hover {
+  background-color: rgba(15, 23, 42, 0.06);
+  color: #0a0a0a;
+}
+
+html.light .btn-danger {
+  border-color: rgba(15, 23, 42, 0.2);
+  background-color: rgba(15, 23, 42, 0.04);
+  color: #161616;
+}
+
+html.light .skeleton {
+  background-color: rgba(15, 23, 42, 0.07);
+}
+
+html.light .check-card {
+  border-color: rgba(15, 23, 42, 0.12);
+  background-color: rgba(255, 255, 255, 0.7);
+}
+
+html.light .check-card:has(input:checked) {
+  border-color: rgba(29, 59, 255, 0.55);
+  background-color: rgba(29, 59, 255, 0.08);
+}
+
+html.light .section-line {
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+/* Keep primary blue actions readable: white text on blue. */
+html.light .btn-primary,
+html.light .btn-success,
+html.light .bg-blue-600,
+html.light .bg-blue-500,
+html.light .bg-blue-700 {
+  color: #ffffff !important;
+}
+
+/* Remap hard-coded white alpha surfaces and borders. */
+html.light [class*="bg-white/[0.02]"],
+html.light [class*="bg-white/[0.025]"],
+html.light [class*="bg-white/[0.03]"] {
+  background-color: rgba(15, 23, 42, 0.03) !important;
+}
+
+html.light [class*="bg-white/[0.04]"],
+html.light [class*="bg-white/[0.05]"] {
+  background-color: rgba(15, 23, 42, 0.055) !important;
+}
+
+html.light [class*="bg-white/[0.06]"] {
+  background-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light [class*="bg-white/10"],
+html.light [class*="bg-white/[0.1]"] {
+  background-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light [class*="border-white/10"],
+html.light [class*="border-white/12"] {
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light [class*="border-white/15"],
+html.light [class*="border-white/[0.16]"],
+html.light [class*="border-white/20"],
+html.light [class*="border-white/40"] {
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+html.light [class*="divide-white/"] > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+/* Hard-coded dark surfaces become light. */
+html.light [class*="bg-[#070707]"] {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+html.light [class*="bg-[#0a0a0a]"] {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+}
+
+html.light [class*="bg-black/25"] {
+  background-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .bg-slate-950\/75 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+}
+
+html.light * {
+  scrollbar-color: rgba(15, 23, 42, 0.24) transparent;
+}
+
+html.light *::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.22);
+}

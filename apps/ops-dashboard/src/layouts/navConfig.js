@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ScanSearch,
+  Settings as SettingsIcon,
   ShieldCheck,
   UserSearch,
   UsersRound,
@@ -25,6 +26,7 @@ export function buildNav(role) {
         { to: "/app/psychometric", label: "Psychometrics", icon: BrainCircuit },
         { to: "/app/jobs", label: "Job Architect", icon: BriefcaseBusiness },
         { to: "/team/dashboard", label: "Team Workspace", icon: LayoutGrid },
+        { to: "/app/settings", label: "Settings", icon: SettingsIcon },
       ],
     },
   ];

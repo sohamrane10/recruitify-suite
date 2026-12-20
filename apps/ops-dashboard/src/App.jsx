@@ -23,6 +23,7 @@ import ScreeningDetail from "./pages/app/ScreeningDetail";
 import Interviews from "./pages/app/Interviews";
 import Psychometric from "./pages/app/Psychometric";
 import PsychometricDetail from "./pages/app/PsychometricDetail";
+import Settings from "./pages/app/Settings";
 import { ROLE_HOME } from "./utils/constants";
 
 function HomeRedirect() {
@@ -62,6 +63,7 @@ export default function App() {
           <Route path="interviews" element={<Interviews />} />
           <Route path="psychometric" element={<Psychometric />} />
           <Route path="psychometric/:id" element={<PsychometricDetail />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
 
