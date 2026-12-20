@@ -215,10 +215,14 @@ def _candidate_cv_text(admin, candidate: dict) -> str:
     detail_fields = 0
     for label, key in labels:
         value = candidate.get(key)
-        if value not in (None, ""):
-            parts.append(f"{label}: {value}")
-            if key != "full_name":
-                detail_fields += 1
+        # Skip blank values and schema defaults (0, false, empty lists).
+        if value is None or value is False or value == "" or value == [] or value == {}:
+            continue
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0:
+            continue
+        parts.append(f"{label}: {value}")
+        if key != "full_name":
+            detail_fields += 1
     if detail_fields == 0:
         return ""
     return "\n".join(parts)[: Config.CV_TEXT_LIMIT]
