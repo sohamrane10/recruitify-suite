@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BriefcaseBusiness, Eye, LoaderCircle, Plus, Sparkles } from "lucide-react";
 import Modal from "../../components/Modal";
+import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { apiFetch } from "../../lib/api";
 import { formatDate } from "../../utils/constants";
@@ -123,7 +124,17 @@ export default function Jobs() {
               <div><label htmlFor="job-reporting" className="label">Reporting line</label><input id="job-reporting" name="reporting_line" className="input" value={form.reporting_line} onChange={update} placeholder="e.g. Head of Analytics" maxLength={180} /></div>
             </div>
             <div><label htmlFor="job-stack" className="label">Tech stack / tools (comma separated)</label><input id="job-stack" name="tech_stack" className="input" value={form.tech_stack} onChange={update} placeholder="SQL, Power BI, Tableau, Python" maxLength={500} /></div>
-            <div><label htmlFor="job-deliverables" className="label">Key deliverables</label><textarea id="job-deliverables" name="key_deliverables" rows={3} className="input min-h-[90px]" value={form.key_deliverables} onChange={update} placeholder="What the person will own and deliver" maxLength={4000} /></div>
+            <div className="space-y-2.5">
+              <label htmlFor="job-deliverables" className="label">Key deliverables</label>
+              <textarea id="job-deliverables" name="key_deliverables" rows={3} className="input min-h-[90px]" value={form.key_deliverables} onChange={update} placeholder="What the person will own and deliver, or upload an existing JD file below…" maxLength={4000} />
+              <TextFileUpload
+                label="Upload existing JD / brief file (optional)"
+                help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills Key deliverables; edit it after upload."
+                maxChars={4000}
+                onText={(text) => setForm((prev) => ({ ...prev, key_deliverables: text }))}
+                disabled={generating}
+              />
+            </div>
             <div><label htmlFor="job-summary" className="label">Company summary (optional)</label><textarea id="job-summary" name="company_summary" rows={3} className="input min-h-[90px]" value={form.company_summary} onChange={update} placeholder="Leave blank to try live research if configured" maxLength={4000} /></div>
             {error ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{error}</div> : null}
             <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={generating}>

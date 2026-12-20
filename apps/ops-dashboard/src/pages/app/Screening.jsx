@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, FileText, LoaderCircle, ScanSearch, UploadCloud } from "lucide-react";
 import StatusBadge from "../../components/StatusBadge";
+import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
@@ -102,9 +103,16 @@ export default function Screening() {
               </select>
             </div>
             {!jobId ? (
-              <div>
+              <div className="space-y-2.5">
                 <label htmlFor="screen-jd" className="label">Job description *</label>
-                <textarea id="screen-jd" rows={6} className="input min-h-[140px]" value={jdText} onChange={(event) => setJdText(event.target.value)} placeholder="Paste the job description here…" maxLength={18000} />
+                <textarea id="screen-jd" rows={6} className="input min-h-[140px]" value={jdText} onChange={(event) => setJdText(event.target.value)} placeholder="Paste the job description here, or upload a file below…" maxLength={18000} />
+                <TextFileUpload
+                  label="Upload job description file (optional)"
+                  help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the box above."
+                  maxChars={18000}
+                  onText={(text) => setJdText(text)}
+                  disabled={running}
+                />
               </div>
             ) : null}
             <div>
@@ -116,7 +124,7 @@ export default function Screening() {
               <p className="mt-1.5 text-xs text-neutral-500">Linking attaches the result to the candidate and moves them to Screening.</p>
             </div>
             <div>
-              <label htmlFor="screen-files" className="label">CV files * (PDF, DOCX, TXT or image)</label>
+              <label htmlFor="screen-files" className="label">CV files * (PDF, Word .docx, TXT, JPG, JPEG, PNG or WEBP)</label>
               <input id="screen-files" type="file" multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" className="input file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white" onChange={(event) => setFiles(Array.from(event.target.files || []))} />
               {files.length ? <p className="mt-1.5 text-xs text-neutral-400">{files.length} file(s) selected: {files.map((file) => file.name).join(", ")}</p> : null}
             </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Building2, ShieldAlert, UserPlus } from "lucide-react";
 import CvAutoFillDropzone from "../../components/CvAutoFillDropzone";
+import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage, supabase } from "../../lib/supabase";
@@ -428,6 +429,13 @@ export default function AddDataTab({ onDataChanged }) {
             <CandidateField id="client-requirement" label="Requirement description" error={clientErrors.requirement}>
               <textarea id="client-requirement" name="requirement" rows={6} className="input min-h-[140px]" value={client.requirement} onChange={updateClient} placeholder="Roles, must-have skills, experience level, location preference, timeline…" maxLength={4000} />
             </CandidateField>
+            <TextFileUpload
+              label="Upload JD / requirement file (optional)"
+              help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the requirement box above."
+              maxChars={4000}
+              onText={(text) => setClient((prev) => ({ ...prev, requirement: text }))}
+              disabled={!canManageClients || clientSaving}
+            />
 
             <div className="section-line flex flex-wrap items-center gap-3">
               <button type="submit" className="btn btn-primary" disabled={!canManageClients || clientSaving}>

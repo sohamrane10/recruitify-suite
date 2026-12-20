@@ -152,3 +152,51 @@ def cv_extract():
 
     response = {**fields, "extraction_log": extraction_log}
     return jsonify(response)
+
+
+@api_bp.route("/api/extract-text", methods=["POST"])
+@internal_or_jwt_required
+def extract_text():
+    """Read plain text from an uploaded CV or JD file (PDF, DOCX, TXT, JPG, JPEG, PNG, WEBP)."""
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify({"error": "Attach a file in the 'file' form field.", "code": "NO_FILE"}), 400
+    try:
+        meta = validate_upload(upload, CV_EXTENSIONS, Config.MAX_UPLOAD_MB, "Document")
+    except UploadValidationError as exc:
+        return jsonify({"error": str(exc), "code": "INVALID_UPLOAD"}), 400
+
+    try:
+        with temp_upload_dir() as tmp:
+            path = copy_to_temp(upload, tmp, meta["extension"])
+            try:
+                parsed = extract_document(path, meta["original_name"], meta["mime_type"])
+            except ExtractionError as exc:
+                return jsonify({"error": str(exc), "code": "EXTRACTION_FAILED"}), 422
+    except Exception:
+        current_app.logger.exception("Text extraction failed.")
+        return jsonify({"error": "The file could not be processed. Please try again.", "code": "EXTRACTION_FAILED"}), 500
+
+    if parsed["char_count"] < MIN_TEXT_CHARS:
+        return (
+            jsonify(
+                {
+                    "error": "No readable text was found in this file. Try a clearer PDF, DOCX, TXT or image.",
+                    "code": "NO_TEXT",
+                }
+            ),
+            422,
+        )
+
+    return jsonify(
+        {
+            "text": parsed["text"],
+            "filename": meta["original_name"],
+            "file_type": meta["extension"],
+            "mime_type": meta["mime_type"],
+            "extraction_method": parsed["extraction_method"],
+            "ocr_triggered": bool(parsed["ocr_triggered"]),
+            "char_count": int(parsed["char_count"]),
+            "warnings": list(parsed["warnings"]),
+        }
+    )

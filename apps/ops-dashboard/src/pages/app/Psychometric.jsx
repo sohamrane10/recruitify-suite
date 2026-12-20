@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BrainCircuit, Eye, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
 import StatusBadge from "../../components/StatusBadge";
+import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
@@ -103,7 +104,7 @@ export default function Psychometric() {
                 disabled={Boolean(form.candidate_id)}
               />
             </div>
-            <div>
+            <div className="space-y-2.5">
               <label htmlFor="psy-notes" className="label">Candidate background / notes (optional)</label>
               <textarea
                 id="psy-notes"
@@ -111,8 +112,15 @@ export default function Psychometric() {
                 className="input min-h-[94px]"
                 value={form.candidate_notes}
                 onChange={(event) => setForm((prev) => ({ ...prev, candidate_notes: event.target.value }))}
-                placeholder="Add textual details about the candidate: experience, strengths, development areas, anything the CV does not show…"
+                placeholder="Add textual details about the candidate, or upload a CV file below…"
                 maxLength={3000}
+              />
+              <TextFileUpload
+                label="Upload candidate CV file (optional)"
+                help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the candidate background box."
+                maxChars={3000}
+                onText={(text) => setForm((prev) => ({ ...prev, candidate_notes: text }))}
+                disabled={generating}
               />
             </div>
             <div>
@@ -127,9 +135,16 @@ export default function Psychometric() {
               <input id="psy-role" className="input" value={form.role_title} onChange={(event) => setForm((prev) => ({ ...prev, role_title: event.target.value }))} placeholder="e.g. Product Manager, Data Analyst" maxLength={200} />
             </div>
             {!form.job_id ? (
-              <div>
+              <div className="space-y-2.5">
                 <label htmlFor="psy-jd" className="label">Job description or role context (optional)</label>
-                <textarea id="psy-jd" rows={4} className="input min-h-[100px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the JD to tailor the questions more closely." maxLength={18000} />
+                <textarea id="psy-jd" rows={4} className="input min-h-[100px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the JD to tailor the questions more closely, or upload a JD file below…" maxLength={18000} />
+                <TextFileUpload
+                  label="Upload job description file (optional)"
+                  help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the box above."
+                  maxChars={18000}
+                  onText={(text) => setForm((prev) => ({ ...prev, jd_text: text }))}
+                  disabled={generating}
+                />
               </div>
             ) : null}
             {error ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{error}</div> : null}

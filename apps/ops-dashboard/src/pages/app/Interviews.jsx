@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Modal from "../../components/Modal";
 import StatusBadge from "../../components/StatusBadge";
+import TextFileUpload from "../../components/TextFileUpload";
 import { useToast } from "../../components/Toast";
 import { apiFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
@@ -508,9 +509,16 @@ export default function Interviews() {
                 </select>
               </div>
               {!form.job_id ? (
-                <div>
+                <div className="space-y-2.5">
                   <label htmlFor="iv-jd" className="label">Job description *</label>
-                  <textarea id="iv-jd" rows={5} className="input min-h-[120px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the job description here…" maxLength={18000} />
+                  <textarea id="iv-jd" rows={5} className="input min-h-[120px]" value={form.jd_text} onChange={(event) => setForm((prev) => ({ ...prev, jd_text: event.target.value }))} placeholder="Paste the job description here, or upload a JD file below…" maxLength={18000} />
+                  <TextFileUpload
+                    label="Upload job description file (optional)"
+                    help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Extracted text fills the box above."
+                    maxChars={18000}
+                    onText={(text) => setForm((prev) => ({ ...prev, jd_text: text }))}
+                    disabled={starting}
+                  />
                 </div>
               ) : null}
               <div>
@@ -521,9 +529,16 @@ export default function Interviews() {
                 </select>
                 <p className="mt-1.5 text-xs text-neutral-500">For best questions, screen the candidate's CV first with the same job.</p>
               </div>
-              <div>
-                <label htmlFor="iv-cv-text" className="label">Paste CV text (optional override)</label>
-                <textarea id="iv-cv-text" rows={4} className="input min-h-[100px]" value={form.cv_text} onChange={(event) => setForm((prev) => ({ ...prev, cv_text: event.target.value }))} placeholder="Leave blank to use the candidate profile or screened CV." maxLength={28000} />
+              <div className="space-y-2.5">
+                <label htmlFor="iv-cv-text" className="label">Paste or upload CV text (optional override)</label>
+                <textarea id="iv-cv-text" rows={4} className="input min-h-[100px]" value={form.cv_text} onChange={(event) => setForm((prev) => ({ ...prev, cv_text: event.target.value }))} placeholder="Leave blank to use the candidate profile or screened CV, or upload a CV file below." maxLength={28000} />
+                <TextFileUpload
+                  label="Upload CV file (optional)"
+                  help="PDF, Word (.docx), TXT, JPG, JPEG, PNG or WEBP. Works even when no pipeline candidate is selected."
+                  maxChars={28000}
+                  onText={(text) => setForm((prev) => ({ ...prev, cv_text: text }))}
+                  disabled={starting}
+                />
               </div>
               {setupError ? <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-neutral-100" role="alert">{setupError}</div> : null}
               <button type="submit" className="btn btn-primary" disabled={starting}>
